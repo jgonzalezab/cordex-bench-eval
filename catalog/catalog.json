@@ -147,7 +147,7 @@
       "status": "staged",
       "extra": {
         "uses_orography": "false",
-        "probabilistic": "true"
+        "probabilistic": "false"
       }
     },
     {
@@ -282,7 +282,7 @@
     },
     {
       "name": "DetUNet-orog",
-      "location": "/lustre/gmeteo/WORK/abadj/cordex-bench-eval/data/staging/DetUNet_orog",
+      "location": "/lustre/gmeteo/WORK/abadj/cordex-bench-eval/data/staging/DetUNet-orog",
       "created_at": "2026-02-11T09:12:35.975640+00:00",
       "status": "staged",
       "extra": {
@@ -297,7 +297,7 @@
       "status": "staged",
       "extra": {
         "uses_orography": "false",
-        "probabilistic": "true"
+        "probabilistic": "false"
       }
     },
     {

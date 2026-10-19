@@ -17,3 +17,41 @@ tables_output/**/*
 
 bonn_meeting/
 
+# ESD paper figure outputs
+analyses/ESD-analysis/figures/*/figs/
+analyses/ESD-analysis/figures/*/cache/
+
+# ESD shared-cache analysis (keep Python builders tracked)
+analyses/ESD/figures/*/figs/
+analyses/ESD/figures/*/cache/
+analyses/ESD/figures/**/*.csv
+analyses/ESD/figures/*/cache_land/
+analyses/ESD/cache/**
+!analyses/ESD/cache/build_cache.py
+!analyses/ESD/cache/cc_lib.py
+
+# Review-first-paper PSD products (keep generate_figure.py)
+analyses/review-first-paper/psd/figs/
+analyses/review-first-paper/psd/cache/
+
+# Land-sea mask products (keep the Python builders and README)
+analyses/ESD/land-sea-mask/figs/
+analyses/ESD/land-sea-mask/masks/
+analyses/ESD/land-sea-mask/*.pdf
+
+# Scientific binaries wherever they land
+*.nc
+*.nc4
+*.h5
+*.hdf5
+*.npz
+*.npy
+*.parquet
+*.pkl
+*.pickle
+*.grib
+*.grib2
+
+# Mac OS X artifacts
+.DS_Store
+._*

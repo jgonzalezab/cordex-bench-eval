@@ -1,0 +1,57 @@
+# ESD model selection (cache + figures)
+#
+# models:
+#   [] or omit  → all catalog models (minus exclude)
+#   [names…]    → only these catalog names
+#
+# CLI --models on build_cache.py overrides this file.
+# Edit this file, then rebuild the cache if you change the set used for NetCDFs.
+
+models: []
+
+# Must be [] (not omitted): omitting exclude falls back to DEFAULT_EXCLUDED_MODELS.
+exclude:
+    - CorrDiff-TW1
+
+# Catalog names (copy into models: to restrict):
+# - ANN
+# - ANN-orog
+# - CNRM-UNeT
+# - CorrDiff-TW1
+# - CorrDiff-TW1_NTNU-CWA
+# - CorrDiff-TW1_NTNU-CWA-orog
+# - DeepESD-IFCAv1
+# - DeepESD-IFCAv1-orog
+# - DeepESD_IDL
+# - DeepESDcrps_IFCAv2
+# - DeepESDcrps_IFCAv2-orog
+# - DetUNet
+# - DetUNet-orog
+# - DetUNet-v2
+# - DetUNet-v2-orog
+# - EnScale
+# - EnScale-linex
+# - EnScale-orog
+# - FlowMatching-v1
+# - FlowMatching-v1-orog
+# - GNN4CD-orog
+# - ParamDiffusion-orog
+# - ParamUNET
+# - Prithvi-UNet
+# - Prithvi-UNet-orog
+# - RCMFlow-orog
+# - RCMGEM-mv-orog
+# - ResGAN
+# - ResGAN-orog
+# - ResGAN-v2
+# - ResGAN-v2-orog
+# - Rossby-UNet
+# - Rossby-UNet-orog
+# - UiBCorrDiff-orog
+# - ViT-IFCAv1
+# - ViT-IFCAv1-orog
+# - XGBoost_IDL
+# - deepsensor_bas
+# - deepsensor_orog_bas
+# - spaGAN
+# - spaGAN-orog

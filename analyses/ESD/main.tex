@@ -1,0 +1,344 @@
+\documentclass[11pt]{article}
+
+% This file will be kept up-to-date at the following GitHub repository:
+%
+% https://github.com/alexhernandezgarcia/latex-simple
+%
+% Please file any issues/bug reports, etc. you may have at:
+%
+% https://github.com/alexhernandezgarcia/latex-simple/issues
+
+% With no package options, the submission will be anonymized, the supplemental
+% material will be suppressed, and line numbers will be added to the manuscript.
+%
+% To hide the supplementary material (e.g., for the first submission deadline),
+% use the [hidesupplement] option:
+%
+% \usepackage[hidesupplement]{latex-simple}
+%
+% To compile a non-anonymized camera-ready version, add the [final] option (for
+% the main track) e.g.,
+%
+% \usepackage[final]{latex-simple}
+%
+% or
+%
+% \usepackage[final, hidesupplement]{latex-simple}
+
+\usepackage[final]{latex-simple}
+
+% You may use any reference style as long as you are consistent throughout the
+% document. As a default we suggest author--year citations; for bibtex and
+% natbib you may use:
+
+\usepackage{natbib}
+
+% and for biber and biblatex you may use:
+
+% \usepackage[%
+%   backend=biber,
+%   style=authoryear-comp,
+%   sortcites=true,
+%   natbib=true,
+%   giveninits=true,
+%   maxcitenames=2,
+%   doi=false,
+%   url=true,
+%   isbn=false,
+%   dashed=false
+% ]{biblatex}
+% \addbibresource{...}
+
+% AMS math
+\usepackage{amsmath}
+\usepackage{amsthm}
+
+% Dummy text
+\usepackage[english]{babel}
+\usepackage{blindtext}
+
+% Other packages
+\usepackage{microtype} % microtypography
+\usepackage{booktabs}  % tables
+\usepackage{url}  % urls
+
+% Figures
+\usepackage{graphicx}
+\usepackage{float}
+
+%%%%%%%%%
+% TITLE %
+%%%%%%%%%
+
+\title{Deep Learning Models for Empirical-Statistical Downscaling: Temporal Extrapolation and the Transition from Perfect to Imperfect Conditions in CORDEX-ML-Bench}
+
+%%%%%%%%%%%
+% AUTHORS %
+%%%%%%%%%%%
+
+% The syntax for adding an author is
+%
+% \author[i]{\nameemail{author name}{author email}}
+%
+% where i is an affiliation counter. Authors may have
+% multiple affiliations; e.g.:
+%
+% \author[1,2]{\nameemail{Anonymous}{anonymous@example.com}}
+
+\author[1]{\nameemail{Jose González-Abad}{gonzabad@ifca.es}}
+\author[2]{\nameemail{Neelesh Rampal}{}}
+
+% if you need to force a linebreak in the author list, prepend an \author entry
+% with \\:
+
+% \author[3]{\\\nameemail{Author 5}{email5@example.com}}
+
+% Specify corresponding affiliations after authors, referring to counter used in
+% \author:
+
+\affil[1]{Instituto de Física de Cantabria (IFCA), CSIC-Universidad de Cantabria}
+\affil[2]{Earth Sciences New Zealand}
+
+%%%%%%%%%
+% PAPER %
+%%%%%%%%%
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+\end{abstract}
+
+\section{Introduction}
+
+\section{Overview of CORDEX-ML-Bench}
+
+\section{Experimental Framework}
+
+\subsection{Data}
+\subsection{Experimental Design and Evaluation}
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=1\textwidth]{figs/experimental_design.pdf}
+    \caption{Experimental design followed in this manuscript. Deep learning models are trained over 1961–1980 under the perfect framework. Evaluation is performed under six settings (a) obtained by combining three temporal periods (historical, mid-century and end-century) with the perfect and imperfect frameworks. Panel (b) illustrates, for temperature and specific humidity at 850 hPa (rows) and for the three benchmark domains (columns), the distributional shift of predictors relative to the training setting. Predictors are standardized at each grid point using the training-period mean and standard deviation. Each subpanel shows, for the training period and the six evaluation settings, the $5-95\%$ range (shaded band) and median (vertical tick) of the standardized grid-point temporal means across the domain. Insets report the novelty fraction: the percentage of day–grid-point values falling outside the training-period min–max range.}
+    \label{fig:experimental_design}
+\end{figure}
+
+\subsection{Contributing Models}
+\subsection{Evaluation Metrics}
+
+\section{Results}
+\subsection{Climate Change Signal}
+\subsubsection{Spatially Aggregated Signal}
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=1\textwidth]{figs/cc_signal.pdf}
+    \caption{Spatially aggregated climate change signal of all deep learning models in the benchmark for the mid-century (2041–2060) and end-century (2080–2099) periods, relative to the historical baseline (1981–2000). For generative models, the signal is computed for each ensemble member and then averaged. Signals are shown for the three benchmark domains (columns) and for maximum temperature and precipitation (rows), including both the change in the mean and in an extreme index (TXx for temperature and Rx1day for precipitation). Within each period, perfect and imperfect settings are shown side by side. The RCM reference signal is the black horizontal line in each subplot. Deterministic and generative models are shown in orange and green, respectively, whereas models trained with orography are marked as open circles and those without as filled circles. Extreme outliers are omitted from the plotted range (indicated by triangle markers at the axis edge) when they deviate strongly from the RCM reference.}
+    \label{fig:agg_ccs}
+\end{figure}
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=1\textwidth]{figs/cc_signal_spatial_ALPS_tas.pdf}
+    \caption{Climate change signal of maximum temperature over the Alps domain for the end-century period (2080–2099), relative to the historical baseline (1981–2000). The change in mean maximum temperature and in TXx is shown in the upper and lower blocks, respectively. Within each block, the RCM signal is shown in the first column, while the remaining columns show the spatial signals of representative deep learning models under the perfect and imperfect frameworks (upper and lower rows, respectively). For each metric and framework, models are selected from the pooled deterministic and generative ensemble according to their spatially aggregated climate change signal: the model closest to the RCM reference (“Best”), followed by the models nearest the 75th, 50th, and 25th percentiles of the model distribution. Thus, the selection is based on the aggregated signals shown in Figure~\ref{fig:agg_ccs}. Model names are coloured by model class: deterministic (orange) and generative (green).}
+    \label{fig:cc_signal_ALPS_tas}
+\end{figure}
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=1\textwidth]{figs/cc_signal_spatial_ALPS_pr.pdf}
+    \caption{Same as Figure \ref{fig:cc_signal_ALPS_tas} but for precipitation. In this case the change in mean precipitation and in Rx1day is shown in the upper and lower blocks, respectively.}
+    \label{fig:cc_signal_ALPS_pr}
+\end{figure}
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=1\textwidth]{figs/cc_signal_spatial_NZ_tas.pdf}
+    \caption{Same as Figure \ref{fig:cc_signal_ALPS_tas} but for the NZ domain.}
+    \label{fig:cc_signal_NZ_tas}
+\end{figure}
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=1\textwidth]{figs/cc_signal_spatial_NZ_PR.pdf}
+    \caption{Same as Figure \ref{fig:cc_signal_ALPS_pr} but for the NZ domain.}
+    \label{fig:cc_signal_NZ_pr}
+\end{figure}
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=1\textwidth]{figs/cc_signal_spatial_SA_tas.pdf}
+    \caption{Same as Figure \ref{fig:cc_signal_ALPS_tas} but for the SA domain.}
+    \label{fig:cc_signal_SA_tas}
+\end{figure}
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=1\textwidth]{figs/cc_signal_spatial_SA_pr.pdf}
+    \caption{Same as Figure \ref{fig:cc_signal_ALPS_pr} but for the SA domain.}
+    \label{fig:cc_signal_SA_pr}
+\end{figure}
+
+\subsubsection{Spatially Structure of the Signal}
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=0.9\textwidth]{figs/cc_signal_spatial_corr_ALPS_tas.pdf}
+    \caption{Climate change signal of maximum temperature over the Alps domain for the end-century period (2080–2099), relative to the historical baseline (1981–2000). The change in mean maximum temperature and in TXx is shown in the upper and lower blocks, respectively. For each metric, perfect and imperfect frameworks are displayed side by side. Scatter plots show the spatial Pearson correlation against the mean absolute difference between the deep learning and RCM climate change signals, computed grid point by grid point over the domain rather than from spatially aggregated signals (higher correlation and lower error indicate better agreement). The RCM signal and the spatial signals of the two models closest to the ideal point of perfect correlation and zero error (Best 1 and Best 2) are shown alongside each scatter plot. Deterministic and generative models are indicated in orange and green, respectively, while open and filled markers denote models trained with and without orography. Models identified as extreme outliers from the spatially aggregated climate change signal are excluded from the scatter plots and model selection.}
+    \label{fig:cc_signal_corr_ALPS_tas}
+\end{figure}
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=1\textwidth]{figs/cc_signal_spatial_corr_ALPS_pr.pdf}
+    \caption{Same as Figure \ref{fig:cc_signal_corr_ALPS_tas} but for precipitation. In this case the change in mean precipitation and in Rx1day is shown in the upper and lower blocks, respectively.}
+    \label{fig:cc_signal_corr_ALPS_pr}
+\end{figure}
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=1\textwidth]{figs/cc_signal_spatial_corr_NZ_tas.pdf}
+    \caption{Same as Figure \ref{fig:cc_signal_corr_ALPS_tas} but for the NZ domain.}
+    \label{fig:cc_signal_corr_NZ_tas}
+\end{figure}
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=1\textwidth]{figs/cc_signal_spatial_corr_NZ_pr.pdf}
+    \caption{Same as Figure \ref{fig:cc_signal_corr_ALPS_pr} but for the NZ domain.}
+    \label{fig:cc_signal_corr_NZ_pr}
+\end{figure}
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=1\textwidth]{figs/cc_signal_spatial_corr_SA_tas.pdf}
+    \caption{Same as Figure \ref{fig:cc_signal_corr_ALPS_tas} but for the SA domain.}
+    \label{fig:cc_signal_corr_SA_tas}
+\end{figure}
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=1\textwidth]{figs/cc_signal_spatial_corr_SA_pr.pdf}
+    \caption{Same as Figure \ref{fig:cc_signal_corr_ALPS_pr} but for the SA domain.}
+    \label{fig:cc_signal_corr_SA_pr}
+\end{figure}
+
+\subsection{Dynamics of the Biases}
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=1\textwidth]{figs/hist_future_metrics_perfect.pdf}
+    \caption{Relationship between the historical and future period biases of deep learning models under the perfect framework. For each domain (columns) and period index (rows), the horizontal axis shows the spatial mean absolute bias in the historical period (1981-2000), while the vertical axis shows the corresponding bias in the mid-century (2041–2060) and end-century (2080-2099) periods. Lines connect the two future-period estimates for each model. The dashed vertical line marks the 25th percentile of historical-period bias, models to its left with the shortest connecting lines are retained for the cross-domain comparison in Figure \ref{fig:agreement_biases}. Deterministic and generative models are shown in orange and green, respectively, whereas open and filled markers denote models trained with and without orography.}
+    \label{fig:hist_future_metrics_perfect}
+\end{figure}
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=1\textwidth]{figs/hist_future_metrics_imperfect.pdf}
+    \caption{Same as Figure \ref{fig:hist_future_metrics_perfect} but for the imperfect framework in the mid-century and end-century periods.}
+    \label{fig:hist_future_metrics_imperfect}
+\end{figure}
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=1\textwidth]{figs/agreement_biases.pdf}
+    \caption{Cross-domain agreement of the models selected from the historical-to-future bias comparison. Columns show the mean and TXx biases for maximum temperature and the SDII and Rx1day biases for precipitation. Each tile represents a unique model selected in at least one domain, and is split diagonally into its perfect (upper-left) and imperfect (lower-right) evaluation settings. Tile colour indicates the number of benchmark domains in which the model is selected: models are selected separately for each domain and metric as those with historical bias below the 25th percentile and the shortest future-period bias line in Figures \ref{fig:hist_future_metrics_perfect} and \ref{fig:hist_future_metrics_imperfect}. Model names and tile edges are coloured by model class: deterministic (orange) and generative (green).}
+    \label{fig:agreement_biases}
+\end{figure}
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=1\textwidth]{figs/timeseries_annual_ALPS.pdf}
+    \caption{Annual area-mean period-index time series over the Alps domain for the RCM reference and the deep learning models with the highest cross-domain agreement in Figure~\ref{fig:agreement_biases}. The rows show the mean and TXx of maximum temperature and SDII and Rx1day of precipitation, while the columns show the perfect and imperfect frameworks. Historical (1981–2000), mid-century (2041–2060), and end-century (2080–2099) values are shown as separate segments on a common time axis. The RCM reference is shown in black whereas deterministic models are shown as solid lines and generative models as dashed ensemble-mean lines with their member range shaded.}
+    \label{fig:timeseries_ALPS}
+\end{figure}
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=1\textwidth]{figs/timeseries_annual_NZ.pdf}
+    \caption{Same as Figure \ref{fig:timeseries_ALPS} but for the NZ domain.}
+    \label{fig:timeseries_NZ}
+\end{figure}
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=1\textwidth]{figs/timeseries_annual_SA.pdf}
+    \caption{Same as Figure~\ref{fig:timeseries_ALPS} but for the SA domain.}
+    \label{fig:timeseries_SA}
+\end{figure}
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=1\textwidth]{figs/spread_evolution.pdf}
+    \caption{Evolution of inter-model spread as models with progressively larger historical-period bias are included. For each domain (columns) and period index (rows), the horizontal axis gives the percentile threshold of the historical perfect spatial mean absolute bias, and the vertical axis gives the mean over years of the inter-model standard deviation of the annual area-mean index time series for all models below that threshold. Curves show the mid-century and end-century periods in green and red, respectively, with solid and dashed lines denoting perfect and imperfect settings. The dotted vertical line marks the 25th percentile of historical perfect bias.}
+    \label{fig:models_spread_evolution}
+\end{figure}
+
+\subsection{Generative Modeling}
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=0.75\textwidth]{figs/cc_signal_error_spread.pdf}
+    \caption{Rank histograms of maximum-temperature ensembles under temporal extrapolation and the transition from perfect to imperfect conditions. Rows are the generative models with the most uniform rank histograms in the historical perfect setting across the three benchmark domains. Columns show the historical perfect, historical imperfect, end-century perfect, and end-century imperfect settings. The normalized rank of the RCM reference among ensemble members is computed over all days and grid points, and the dashed line gives the uniform rank frequency expected for a calibrated ensemble.}
+    \label{fig:cc_signal_error_spread_tas}
+\end{figure}
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=0.75\textwidth]{figs/cc_signal_error_spread_pr.pdf}
+    \caption{Same as Figure \ref{fig:cc_signal_error_spread_tas} but for precipitation.}
+    \label{fig:cc_signal_error_spread_pr}
+\end{figure}
+
+% Here goes the figure in analyses/ESD/figures/ensemble_calibration but it is still being computed 
+% \begin{figure}[t]
+%     \centering
+%     \includegraphics[width=1\textwidth]{}
+%     \caption{Spread--skill relationship of generative ensembles for maximum temperature (left) and precipitation (right). Each grey trajectory represents one model and connects the historical perfect, historical imperfect, end-century perfect, and end-century imperfect settings. The horizontal axis is the time--space mean ensemble-member standard deviation, corrected for finite ensemble size, and the vertical axis is the RMSE of the ensemble mean against the RCM reference; points are averaged across the plotted benchmark domains. The solid diagonal denotes the calibrated relation for which ensemble spread equals ensemble-mean error. Trajectories that move upward relative to this line become underdispersive, whereas those that move rightward become overdispersive.}
+%     \label{}
+% \end{figure}
+
+\subsection{Orography Influence}
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=1\textwidth]{figs/orography_overall_comparison.pdf}
+    \caption{Effect of including orography on the spatial mean absolute bias of different deep learning models, averaged across the three benchmark domains. Rows show the mean and TXx biases for maximum temperature and the SDII and Rx1day biases for precipitation whereas columns show the mid-century imperfect, end-century perfect, and end-century imperfect settings. Each line joins the model version trained without orography (filled marker) to its otherwise equivalent version trained with orography (open marker). Marker colours distinguish deterministic (orange) and generative (green) architectures. Blue connectors indicate that including orography reduces the bias, whereas red connectors indicate an increase.}
+    \label{fig:orography_overall_comparison}
+\end{figure}
+
+\section{Discussion}
+
+\section{Conclusions}
+
+% \begin{acknowledgements}
+%     Here are the acknowledgments.
+% \end{acknowledgements}
+
+%%%%%%%%%%%%%%%%
+% BIBLIOGRAPHY %
+%%%%%%%%%%%%%%%%
+
+% for bibtex / natbib, use:
+
+% \bibliographystyle{latex-simple}
+% \bibliography{references}
+
+% and for biber / biblatex, use:
+
+% \printbibliography
+
+%%%%%%%%%%%%
+% APPENDIX %
+%%%%%%%%%%%%
+
+% supplemental material -- everything hereafter will be suppressed during
+% submission time if the hidesupplement option is provided!
+\vfill
+\pagebreak
+\appendix
+
+\end{document}
