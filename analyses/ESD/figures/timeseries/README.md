@@ -63,7 +63,8 @@ may have a different colour in ALPS vs NZ vs SA.
 
 - `figs/timeseries_{annual\|monthly}_{ALPS\|NZ\|SA}.pdf`
 - Local cache shards: `cache/{domain}_{metric}_{freq}_{period}_{condition}.nc`
-  (`rcm(time)`, `pred(model, member, time)`, `model_class(model)`)
+  (`rcm(time)`, `pred(model, member, time)`, `model_class(model)`).
+  `--grid land` adds `_land` before `.nc` for `mean_tasmax` and `txx` only.
 
 ## Run
 
@@ -91,4 +92,11 @@ python generate_figure.py --freq annual --domains ALPS \
 
 Optional: `--domains`, `--cache-dir`, `--output-dir`, `--agreement-cache`,
 `--data-root`, `--staging-root`, `--catalog-path`,
-`--grid all|land` (land: tasmax models from land agreement; series unchanged).
+`--grid all|land`.
+
+`--grid land` averages tasmax (Mean and TXx) over land grid points and writes
+those shards with a `_land` suffix
+(`{domain}_{metric}_{freq}_{period}_{condition}_land.nc`). Precipitation
+shards are not rebuilt and stay all-grid. The PDF is
+`timeseries_{freq}_{DOMAIN}_land.pdf`. Model selection uses
+`agreement_counts_land.csv`. The all-grid shards are left in place.

@@ -113,11 +113,21 @@ def cache_shard_path(
     freq: str,
     period: str,
     condition: str,
+    grid: str = cc.GRID_ALL,
 ) -> Path:
+    """Shard path. ``grid='land'`` appends ``_land`` for tasmax metrics only."""
+    suffix = "_land" if cc.metric_uses_land(metric, grid) else ""
     return (
         cache_dir
-        / f"{domain.lower()}_{metric}_{freq}_{period}_{condition}.nc"
+        / f"{domain.lower()}_{metric}_{freq}_{period}_{condition}{suffix}.nc"
     )
+
+
+def indices_for_grid(grid: str) -> tuple[IndexSpec, ...]:
+    """Metrics written for a cache build. Land builds tasmax only."""
+    if grid == cc.GRID_LAND:
+        return tuple(spec for spec in INDICES if spec.variable == "tasmax")
+    return INDICES
 
 
 # Qualitative pool used to pick N mutually distant colours (Lab maximin).
@@ -250,6 +260,18 @@ def _spatial_area_mean(field: xr.DataArray) -> xr.DataArray:
     return field.mean(dim=(y_dim, x_dim), skipna=True)
 
 
+def _apply_land_mask(da: xr.DataArray, land: np.ndarray) -> xr.DataArray:
+    """Set sea cells to NaN so later skipna means average land only."""
+    y_dim, x_dim = cc._spatial_dims(da)
+    if land.shape != (int(da.sizes[y_dim]), int(da.sizes[x_dim])):
+        raise ValueError(
+            f"Land mask shape {land.shape} does not match "
+            f"{y_dim}×{x_dim} {da.sizes[y_dim]}×{da.sizes[x_dim]}",
+        )
+    mask = xr.DataArray(land, dims=(y_dim, x_dim))
+    return da.where(mask)
+
+
 def _time_to_float_years(time_coord: xr.DataArray) -> np.ndarray:
     """Convert time coordinate to float years (month fraction for monthly)."""
     values = time_coord.values
@@ -268,8 +290,20 @@ def _align_time_coord(series: xr.DataArray) -> xr.DataArray:
     return series.assign_coords(time=("time", years))
 
 
-def compute_index_series(da: xr.DataArray, *, kind: str, freq: str) -> xr.DataArray:
-    """Spatial-then-area-mean index series along time (and optional member)."""
+def compute_index_series(
+    da: xr.DataArray,
+    *,
+    kind: str,
+    freq: str,
+    land_mask: np.ndarray | None = None,
+) -> xr.DataArray:
+    """Spatial-then-area-mean index series along time (and optional member).
+
+    ``land_mask`` (True = land) is applied before the temporal aggregate, so
+    sea cells do not enter the mean or the annual/monthly maximum.
+    """
+    if land_mask is not None:
+        da = _apply_land_mask(da, land_mask)
     code = resample_code(freq)
     mdim = cc._member_dim(da)
 
@@ -387,6 +421,7 @@ def cache_is_complete(
     domains: tuple[str, ...],
     freq: str,
     metrics: tuple[IndexSpec, ...] = INDICES,
+    grid: str = cc.GRID_ALL,
 ) -> bool:
     for domain in domains:
         for metric in metrics:
@@ -399,6 +434,7 @@ def cache_is_complete(
                         freq=freq,
                         period=period,
                         condition=condition,
+                        grid=grid,
                     )
                     if not path.is_file():
                         return False
@@ -419,6 +455,29 @@ def _pad_members(parts: list[xr.DataArray]) -> xr.DataArray:
     return xr.concat(padded, dim="model")
 
 
+def _series_land_mask(
+    da: xr.DataArray,
+    *,
+    domain: str,
+    variable: str,
+    grid: str,
+    reported: set[str],
+) -> np.ndarray | None:
+    """Land mask for tasmax under ``grid='land'``. None otherwise."""
+    if not cc.variable_uses_land(variable, grid):
+        return None
+    land = cc.land_mask_for_field(da, domain)
+    if domain not in reported:
+        n_land = int(np.count_nonzero(land))
+        print(
+            f"  {domain} land cells: {n_land}/{land.size} "
+            f"({100.0 * n_land / land.size:.1f}%)",
+            flush=True,
+        )
+        reported.add(domain)
+    return land
+
+
 def build_cache(
     cache_dir: Path,
     *,
@@ -429,19 +488,23 @@ def build_cache(
     freq: str,
     cli_models: list[str] | None,
     force: bool,
+    grid: str = cc.GRID_ALL,
 ) -> list[dict]:
     models = list_catalog_models(catalog_path, staging_root, domains, cli_models)
     if not models:
         raise RuntimeError("No models with complete staging data after filters.")
+    built = indices_for_grid(grid)
     print(
-        f"Building timeseries cache ({freq}) for {len(models)} model(s) "
-        f"× domains={domains} …",
+        f"Building timeseries cache ({freq}, grid={grid}) for {len(models)} model(s) "
+        f"× domains={domains} × metrics={[s.key for s in built]} …",
         flush=True,
     )
 
     by_variable: dict[str, list[IndexSpec]] = {}
-    for spec in INDICES:
+    for spec in built:
         by_variable.setdefault(spec.variable, []).append(spec)
+
+    reported_land: set[str] = set()
 
     for domain in domains:
         for period in PERIODS:
@@ -452,9 +515,13 @@ def build_cache(
             rcm_series: dict[str, xr.DataArray] = {}
             for variable, specs in by_variable.items():
                 da = open_loaded(truth_file, variable, domain=domain, is_truth=True)
+                land = _series_land_mask(
+                    da, domain=domain, variable=variable, grid=grid,
+                    reported=reported_land,
+                )
                 for spec in specs:
                     rcm_series[spec.key] = compute_index_series(
-                        da, kind=spec.kind, freq=freq,
+                        da, kind=spec.kind, freq=freq, land_mask=land,
                     )
 
             for condition in CONDITIONS:
@@ -467,8 +534,9 @@ def build_cache(
                         freq=freq,
                         period=period,
                         condition=condition,
+                        grid=grid,
                     )
-                    for spec in INDICES
+                    for spec in built
                 ]
                 if (not force) and all(p.is_file() for p in shards):
                     print(
@@ -477,7 +545,7 @@ def build_cache(
                     )
                     continue
 
-                pred_parts: dict[str, list[xr.DataArray]] = {s.key: [] for s in INDICES}
+                pred_parts: dict[str, list[xr.DataArray]] = {s.key: [] for s in built}
                 classes: list[str] = []
                 kept_names: list[str] = []
 
@@ -496,9 +564,13 @@ def build_cache(
                         da = open_loaded(
                             pred_file, variable, domain=domain, is_truth=False,
                         )
+                        land = _series_land_mask(
+                            da, domain=domain, variable=variable, grid=grid,
+                            reported=reported_land,
+                        )
                         for spec in specs:
                             series = compute_index_series(
-                                da, kind=spec.kind, freq=freq,
+                                da, kind=spec.kind, freq=freq, land_mask=land,
                             )
                             pred_parts[spec.key].append(
                                 series.expand_dims(model=[model]),
@@ -511,7 +583,7 @@ def build_cache(
                     )
                     continue
 
-                for spec in INDICES:
+                for spec in built:
                     path = cache_shard_path(
                         cache_dir,
                         domain=domain,
@@ -519,6 +591,7 @@ def build_cache(
                         freq=freq,
                         period=period,
                         condition=condition,
+                        grid=grid,
                     )
                     if path.is_file() and not force:
                         continue
@@ -535,7 +608,9 @@ def build_cache(
     return models
 
 
-def models_from_cache_sample(cache_dir: Path, domain: str, freq: str) -> list[dict]:
+def models_from_cache_sample(
+    cache_dir: Path, domain: str, freq: str, grid: str = cc.GRID_ALL,
+) -> list[dict]:
     sample = cache_shard_path(
         cache_dir,
         domain=domain,
@@ -543,6 +618,7 @@ def models_from_cache_sample(cache_dir: Path, domain: str, freq: str) -> list[di
         freq=freq,
         period=PERIODS[0],
         condition=CONDITIONS[0],
+        grid=grid,
     )
     ds = read_series_cache(sample)
     try:
@@ -627,6 +703,7 @@ def select_best_models_for_panel(
     n_best: int,
     candidate_models: list[str] | None = None,
     verbose: bool = True,
+    grid: str = cc.GRID_ALL,
 ) -> list[str]:
     """Lowest RMSE vs RCM pooled over the three periods for this condition."""
     scores: dict[str, list[float]] = {}
@@ -638,6 +715,7 @@ def select_best_models_for_panel(
             freq=freq,
             period=period,
             condition=condition,
+            grid=grid,
         )
         ds = read_series_cache(path)
         try:
@@ -738,6 +816,7 @@ def load_panel_series(
     condition: str,
     freq: str,
     models: list[str],
+    grid: str = cc.GRID_ALL,
 ) -> tuple[
     dict[str, tuple[np.ndarray, np.ndarray]],
     dict[str, dict[str, tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]]],
@@ -755,6 +834,7 @@ def load_panel_series(
             freq=freq,
             period=period,
             condition=condition,
+            grid=grid,
         )
         ds = read_series_cache(path)
         try:
@@ -799,6 +879,7 @@ def plot_panel(
     color_map: dict[str, str],
     show_ylabel: bool,
     show_period_labels: bool,
+    grid: str = cc.GRID_ALL,
 ) -> set[str]:
     rcm_by_period, model_series = load_panel_series(
         cache_dir,
@@ -807,6 +888,7 @@ def plot_panel(
         condition=condition,
         freq=freq,
         models=models,
+        grid=grid,
     )
     plotted: set[str] = set()
 
@@ -920,6 +1002,7 @@ def generate_figure(
                     freq=freq,
                     n_best=n_best,
                     candidate_models=candidate_names,
+                    grid=grid,
                 )
             else:
                 models = list(candidate_names)
@@ -947,6 +1030,7 @@ def generate_figure(
                 color_map=color_map,
                 show_ylabel=(col_idx == 0),
                 show_period_labels=(row_idx == 0),
+                grid=grid,
             )
             if row_idx == 0:
                 ax.set_title(
@@ -1107,7 +1191,10 @@ def main() -> None:
             flush=True,
         )
 
-    complete = cache_is_complete(args.cache_dir, domains=domains, freq=freq)
+    complete = cache_is_complete(
+        args.cache_dir, domains=domains, freq=freq,
+        metrics=indices_for_grid(args.grid), grid=args.grid,
+    )
     need_build = args.force or not complete
 
     if args.plot_only and not complete:
@@ -1130,12 +1217,17 @@ def main() -> None:
             freq=freq,
             cli_models=cache_model_filter,
             force=args.force,
+            grid=args.grid,
         )
     elif args.plot_only:
-        all_models = models_from_cache_sample(args.cache_dir, domains[0], freq)
+        all_models = models_from_cache_sample(
+            args.cache_dir, domains[0], freq, grid=args.grid,
+        )
     else:
         print(f"Using existing cache in {args.cache_dir}", flush=True)
-        all_models = models_from_cache_sample(args.cache_dir, domains[0], freq)
+        all_models = models_from_cache_sample(
+            args.cache_dir, domains[0], freq, grid=args.grid,
+        )
 
     agreement_by_metric: dict[str, list[str]] | None = None
     if selection_mode == "agreement":

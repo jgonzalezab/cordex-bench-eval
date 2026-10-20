@@ -224,10 +224,13 @@ def timeseries_shard_path(
     metric: str,
     period: str,
     condition: str,
+    grid: str = cc.GRID_ALL,
 ) -> Path:
+    """Annual shard. ``grid='land'`` uses the ``_land`` tasmax series."""
+    suffix = "_land" if cc.metric_uses_land(metric, grid) else ""
     return (
         cache_dir
-        / f"{domain.lower()}_{metric}_{FREQ}_{period}_{condition}.nc"
+        / f"{domain.lower()}_{metric}_{FREQ}_{period}_{condition}{suffix}.nc"
     )
 
 
@@ -238,6 +241,7 @@ def load_model_annual_series(
     metric: str,
     period: str,
     condition: str,
+    grid: str = cc.GRID_ALL,
 ) -> dict[str, np.ndarray]:
     """Ensemble-mean annual series per model for one period × condition."""
     path = timeseries_shard_path(
@@ -246,13 +250,15 @@ def load_model_annual_series(
         metric=metric,
         period=period,
         condition=condition,
+        grid=grid,
     )
     if not path.is_file():
+        land_flag = " --grid land" if grid == cc.GRID_LAND else ""
         raise FileNotFoundError(
             f"Missing timeseries cache shard: {path}\n"
             f"Rebuild with:\n"
             f"  cd analyses/ESD/figures/timeseries\n"
-            f"  python generate_figure.py --freq annual --force"
+            f"  python generate_figure.py --freq annual --force{land_flag}"
         )
     ds = xr.open_dataset(path)
     try:
@@ -406,6 +412,7 @@ def compute_spread_rows(
     domains: tuple[str, ...],
     percentiles: tuple[float, ...],
     ts_cache_dir: Path,
+    grid: str = cc.GRID_ALL,
 ) -> list[dict]:
     all_rows: list[dict] = []
     for metric in BIAS_METRICS:
@@ -417,6 +424,7 @@ def compute_spread_rows(
                     metric=metric.key,
                     period=period,
                     condition=condition,
+                    grid=grid,
                 )
                 for period, condition, _label, _color, _ls in SERIES
             }
@@ -737,6 +745,7 @@ def main() -> None:
             domains=plot_domains,
             percentiles=percentiles,
             ts_cache_dir=args.timeseries_cache,
+            grid=args.grid,
         )
         write_spread_cache(local_csv, rows)
 

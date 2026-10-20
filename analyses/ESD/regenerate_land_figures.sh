@@ -70,8 +70,9 @@ fig orography_overall_comparison --force --per-domain
 # Short-list tiles; needs hist_future_metrics/cache/short_line_models_land.csv.
 fig agreement_biases
 
-# Selection only; series stay existing all-point area means.
-fig timeseries --freq annual --plot-only
+# Annual tasmax series are rebuilt over land (_land shards). Precipitation
+# shards are left as all-grid. Monthly is not in the paper; replot only.
+fig timeseries --freq annual --force
 fig timeseries --freq monthly --plot-only
 fig spread_evolution --force
 

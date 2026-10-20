@@ -91,4 +91,14 @@ python generate_figure.py --force --domains ALPS --percentiles 10 25 50 75 100
 
 Optional: `--cache-dir`, `--local-cache-dir`, `--timeseries-cache`,
 `--output-dir`, `--domains`, `--percentiles`, `--force`, `--plot-only`,
-`--grid all|land` (land: rank tasmax by land Hist-Perfect bias).
+`--grid all|land`.
+
+`--grid land` ranks tasmax by the land Hist-Perfect bias and reads the land
+tasmax annual shards (`*_mean_tasmax_annual_*_land.nc`, `*_txx_annual_*_land.nc`).
+Precipitation still uses the all-grid shards. Rebuild the land tasmax series
+first:
+
+```bash
+cd analyses/ESD/figures/timeseries
+python generate_figure.py --freq annual --force --grid land
+```
