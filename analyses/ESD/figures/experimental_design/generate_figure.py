@@ -200,16 +200,16 @@ def plot_panel_a(ax: plt.Axes) -> None:
     ax.set_xlim(0, 1)
     ax.set_ylim(0, 1)
     ax.axis("off")
-    ax.set_title("(a) ESD experimental design", loc="left", fontweight="bold", fontsize=13, pad=0)
+    ax.set_title("(a) ESD experimental design", loc="left", fontweight="bold", fontsize=16, pad=0)
 
     ax.text(
         0.5, 0.9, "Six evaluation settings",
-        ha="center", va="center", fontsize=12, fontweight="bold", transform=ax.transAxes,
+        ha="center", va="center", fontsize=15, fontweight="bold", transform=ax.transAxes,
     )
 
-    y_start = 0.74
-    row_gap = 0.105
-    line_x0, line_x1 = 0.34, 0.66
+    y_start = 0.76
+    row_gap = 0.11
+    line_x0, line_x1 = 0.40, 0.64
 
     for i, (label, period, condition, color) in enumerate(LADDER_ROWS):
         y = y_start - i * row_gap
@@ -220,18 +220,18 @@ def plot_panel_a(ax: plt.Axes) -> None:
             transform=ax.transAxes, clip_on=False, solid_capstyle="round",
         )
         ax.text(
-            0.12, y, f"{i + 1}. {label}",
-            va="center", ha="left", fontsize=10.5, transform=ax.transAxes,
+            0.03, y, f"{i + 1}. {label}",
+            va="center", ha="left", fontsize=13, transform=ax.transAxes,
         )
         ax.text(
-            0.68, y, PERIOD_DATES[period],
-            va="center", ha="left", fontsize=10, color="#555555", transform=ax.transAxes,
+            0.66, y, PERIOD_DATES[period],
+            va="center", ha="left", fontsize=12.5, color="#555555", transform=ax.transAxes,
         )
 
     ax.text(
-        0.5, 0.07,
+        0.5, 0.0,
         "Perfect = coarsened-RCM predictors  |  Imperfect = raw GCM predictors",
-        ha="center", fontsize=10, color="#444444", transform=ax.transAxes,
+        ha="center", fontsize=12.5, color="#444444", transform=ax.transAxes,
     )
 
 
@@ -274,7 +274,7 @@ def plot_quantile_band(
 def plot_novelty_inset(ax: plt.Axes, setting_data: dict[str, dict], setting_keys: tuple[str, ...]) -> None:
     inset = inset_axes(
         ax, width="34%", height="30%", loc="center",
-        bbox_to_anchor=(0.3, -0.23, 1, 1), bbox_transform=ax.transAxes, borderpad=0.8,
+        bbox_to_anchor=(0.3, -0.15, 1, 1), bbox_transform=ax.transAxes, borderpad=0.8,
     )
     labels = []
     values = []
@@ -294,11 +294,11 @@ def plot_novelty_inset(ax: plt.Axes, setting_data: dict[str, dict], setting_keys
     xpos = np.arange(len(values))
     inset.bar(xpos, values, color=colors, alpha=0.8, width=0.62, edgecolor="white", linewidth=0.4)
     inset.set_xticks(xpos)
-    inset.set_xticklabels(labels, fontsize=7, rotation=40, ha="right")
-    inset.set_ylabel("Novelty %", fontsize=7.5, labelpad=1)
-    inset.tick_params(axis="y", labelsize=7, pad=1)
+    inset.set_xticklabels(labels, fontsize=8, rotation=60, ha="right", rotation_mode="anchor")
+    inset.set_ylabel("Novelty %", fontsize=9, labelpad=1)
+    inset.tick_params(axis="y", labelsize=8, pad=1)
     inset.tick_params(axis="x", pad=1)
-    inset.set_title("Outside train range", fontsize=7.5, pad=3)
+    inset.set_title("Outside train range", fontsize=9.5, pad=3)
     inset.patch.set_alpha(0.92)
     inset.patch.set_facecolor("white")
     for spine in inset.spines.values():
@@ -358,7 +358,7 @@ def plot_panel_b(
 
             ax.set_yticks(range(len(SETTINGS)))
             if col == 0:
-                ax.set_yticklabels(ylabels, fontsize=8.5)
+                ax.set_yticklabels(ylabels, fontsize=10.5)
             else:
                 ax.set_yticklabels([])
                 ax.tick_params(axis="y", left=False)
@@ -366,20 +366,20 @@ def plot_panel_b(
             ax.set_ylim(-0.6, len(SETTINGS) - 0.4)
             ax.set_xlim(xlim)
             ax.axvline(0.0, color="#888888", linewidth=0.8, linestyle=":", zorder=0)
-            ax.tick_params(axis="x", labelsize=9.5)
+            ax.tick_params(axis="x", labelsize=12)
 
             if row == 0:
-                ax.set_title(domain, fontweight="bold", fontsize=12, pad=8)
+                ax.set_title(domain, fontweight="bold", fontsize=15, pad=8)
             if row == 1:
-                ax.set_xlabel(x_axis_label(var), fontsize=10.5)
+                ax.set_xlabel(x_axis_label(var), fontsize=12)
 
             plot_novelty_inset(ax, setting_data, test_keys)
 
         axes[row, 0].annotate(
             variable_label(row_vars[row]),
             xy=(0, 0.5), xycoords="axes fraction",
-            xytext=(-0.46, 0.5), textcoords="axes fraction",
-            va="center", ha="center", rotation=90, fontsize=10.5,
+            xytext=(-0.62, 0.5), textcoords="axes fraction",
+            va="center", ha="center", rotation=90, fontsize=13,
         )
 
 
@@ -417,13 +417,13 @@ def generate_figure(data_root: Path, output_dir: Path, cache_dir: Path) -> None:
 
     write_cache(cache_dir / "experimental_design_domain_stats.csv", all_data)
 
-    fig = plt.figure(figsize=(13.5, 10.0))
+    fig = plt.figure(figsize=(13.5, 11.0))
     gs = fig.add_gridspec(
-        4, 3,
-        height_ratios=[0.58, 0.07, 1.05, 1.05],
-        hspace=0.52,
+        3, 3,
+        height_ratios=[0.72, 1.05, 1.05],
+        hspace=0.36,
         wspace=0.22,
-        left=0.16,
+        left=0.20,
         right=0.98,
         top=0.97,
         bottom=0.07,
@@ -432,18 +432,20 @@ def generate_figure(data_root: Path, output_dir: Path, cache_dir: Path) -> None:
     ax_a = fig.add_subplot(gs[0, :])
     plot_panel_a(ax_a)
 
-    ax_b_header = fig.add_subplot(gs[1, :])
-    ax_b_header.axis("off")
-    ax_b_header.set_title(
-        "(b) Predictor-space shift", loc="left", fontweight="bold", fontsize=13, pad=0,
-    )
 
     axes_b = np.empty((2, 3), dtype=object)
     for row in range(2):
         for col in range(3):
-            axes_b[row, col] = fig.add_subplot(gs[row + 2, col])
+            axes_b[row, col] = fig.add_subplot(gs[row + 1, col])
 
     plot_panel_b(fig, axes_b, all_data)
+
+    # Panel (b) title just above the domain titles, aligned with panel (a)'s title.
+    top = axes_b[0, 0].get_position()
+    fig.text(
+        ax_a.get_position().x0, top.y1 + 0.045, "(b) Predictor-space shift",
+        ha="left", va="bottom", fontweight="bold", fontsize=16,
+    )
 
     stem = output_dir / "experimental_design"
     fig.savefig(f"{stem}.pdf", bbox_inches="tight")

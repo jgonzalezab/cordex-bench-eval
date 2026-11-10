@@ -79,6 +79,13 @@ fig spread_evolution --force
 # Predictor + RCM-target I/O (linear oracle). Sequential.
 fig stationarity_assumption --force
 
+# Paper split of the GLM 4-NN figure: temperature rows only (plot from cache),
+# and precipitation by drying / wetting sub-domain (no --grid: precip is all-grid).
+fig stationarity_assumption --pr-model glm --n-neighbours 4 --plot-only --variables tas
+echo
+echo "=== stationarity_subregions ==="
+run "$PYTHON" "$FIGURES/stationarity_subregions/generate_figure.py"
+
 # Staging I/O (tasmax only). Sequential to limit memory.
 fig cc_signal_error_spread --force
 fig ensemble_calibration --force

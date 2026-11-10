@@ -631,6 +631,9 @@ def _scatter_points(
     show_ylabel: bool,
     metric_key: str,
     omitted_models: set[str] | None = None,
+    label_size: float = FONT_SCATTER,
+    tick_size: float = 7.0,
+    note_size: float = 6.5,
 ) -> None:
     for row in rows:
         color = COLOR_GEN if row["model_class"] == "generative" else COLOR_DET
@@ -657,7 +660,7 @@ def _scatter_points(
             (row["spatial_corr"], row["spatial_mae"]),
             textcoords="offset points",
             xytext=offset,
-            fontsize=7,
+            fontsize=tick_size,
             fontweight="bold",
             color="#222222",
             zorder=4,
@@ -672,18 +675,18 @@ def _scatter_points(
             zorder=4,
         )
 
-    ax.set_xlabel("Spatial Corr.", fontsize=FONT_SCATTER)
+    ax.set_xlabel("Spatial Corr.", fontsize=label_size)
     # Metric index name lives further left in the figure gutter.
     if show_ylabel:
         ax.set_ylabel(
             r"Abs. mean spatial diff. in $\Delta$",
-            fontsize=FONT_SCATTER,
+            fontsize=label_size,
             labelpad=10,
         )
         ax.yaxis.set_label_coords(-0.16, 0.5)
     else:
         ax.set_ylabel("")
-    ax.tick_params(labelsize=7, pad=2)
+    ax.tick_params(labelsize=tick_size, pad=2)
     ax.grid(True, alpha=0.25, linewidth=0.5)
     ax.axhline(0.0, color="#888888", linewidth=0.6, zorder=1)
 
@@ -705,7 +708,7 @@ def _scatter_points(
         ax.text(
             0.02, 0.98, label,
             transform=ax.transAxes, ha="left", va="top",
-            fontsize=6.5, color="#555555",
+            fontsize=note_size, color="#555555",
             clip_on=False,
         )
 
@@ -1013,6 +1016,224 @@ def generate_domain_figure(
 
 
 # ---------------------------------------------------------------------------
+# Perfect-only overview (all domains, temperature and precipitation)
+# ---------------------------------------------------------------------------
+# (variable, metric keys top to bottom, grid used for its metrics and outliers)
+OVERVIEW_FONT_VARIABLE = 22.0
+OVERVIEW_FONT_HEADER = 17.5
+OVERVIEW_FONT_DOMAIN = 15.5
+OVERVIEW_FONT_RCM = 14.0
+OVERVIEW_FONT_MODEL = 11.0
+OVERVIEW_FONT_LABEL = 12.5
+OVERVIEW_FONT_TICK = 11.0
+OVERVIEW_FONT_LEGEND = 15.0
+OVERVIEW_NAME_WRAP = 20  # longer model names break once after a hyphen
+
+
+def _overview_model_label(name: str) -> str:
+    label = name.replace("_", "-")
+    if len(label) <= OVERVIEW_NAME_WRAP or "-" not in label[1:OVERVIEW_NAME_WRAP + 1]:
+        return label
+    cut = label.rindex("-", 0, OVERVIEW_NAME_WRAP + 1) + 1
+    return f"{label[:cut]}\n{label[cut:]}"
+
+OVERVIEW_HALVES: tuple[tuple[str, tuple[str, str], str], ...] = (
+    ("Maximum temperature", ("mean_tasmax", "txx"), cc.GRID_LAND),
+    ("Precipitation", ("mean_pr", "rx1day"), cc.GRID_ALL),
+)
+
+
+def _perfect_selection(
+    *,
+    cache_dir: Path,
+    local_dir: Path,
+    grid: str,
+    domains: tuple[str, ...],
+    metric_keys: tuple[str, ...],
+    period: str,
+    filter_outliers: bool,
+) -> tuple[dict[tuple[str, str], list[dict]], dict[tuple[str, str], list[SelectedModel]], dict[tuple[str, str], set[str]]]:
+    """Perfect rows, Best 1/2 and omitted outliers per (domain, metric), as in main()."""
+    rows = cc.filter_by_configured_models(read_metrics_cache(metrics_cache_path(local_dir, grid=grid)))
+    area_rows, references = read_area_mean_cache(cache_dir, grid=grid)
+    area_rows = cc.filter_by_configured_models(area_rows)
+    rows_out: dict[tuple[str, str], list[dict]] = {}
+    best_out: dict[tuple[str, str], list[SelectedModel]] = {}
+    omitted_out: dict[tuple[str, str], set[str]] = {}
+    for domain in domains:
+        for key in metric_keys:
+            outlier_keys: set[tuple[str, str]] = set()
+            if filter_outliers and area_rows:
+                outlier_keys, _ = area_mean_outlier_keys(
+                    area_rows, references, domain=domain, metric_key=key, period=period,
+                )
+            subset = [
+                r for r in rows
+                if r["domain"] == domain and r["metric"] == key and r["period"] == period
+                and r["condition"] == "perfect" and (r["model"], "perfect") not in outlier_keys
+            ]
+            rows_out[(domain, key)] = subset
+            best_out[(domain, key)] = select_best_models(subset, n=2)
+            omitted_out[(domain, key)] = {m for m, c in outlier_keys if c == "perfect"}
+    return rows_out, best_out, omitted_out
+
+
+def generate_perfect_overview(
+    *,
+    cache_dir: Path,
+    local_dir: Path,
+    output_dir: Path,
+    domains: tuple[str, ...],
+    period: str,
+    n_levels: int,
+    filter_outliers: bool,
+) -> None:
+    """One figure, perfect framework only: temperature (left) and precipitation (right).
+
+    Each half has a mean block over an extreme block; each block has one column per
+    domain with the scatter on top and the RCM, Best 1 and Best 2 maps below it.
+    """
+    entries: dict[tuple[str, str], cc.DomainMetricCache] = {}
+    selection: dict[str, tuple] = {}
+    for _label, keys, grid in OVERVIEW_HALVES:
+        selection[keys[0]] = _perfect_selection(
+            cache_dir=cache_dir, local_dir=local_dir, grid=grid, domains=domains,
+            metric_keys=keys, period=period, filter_outliers=filter_outliers,
+        )
+        for domain in domains:
+            for key in keys:
+                entry = load_spatial_entry(
+                    domain=domain, metric_key=key, period=period, shared_cache_dir=cache_dir,
+                )
+                entry.domain = domain
+                entry.metric_key = key
+                entries[(domain, key)] = entry
+
+    aspects = [domain_map_aspect(entries[(d, "mean_tasmax")]) for d in domains]
+    map_h = 1.6
+    col_w = [map_h * a for a in aspects]
+    half_w = sum(col_w) + 0.45 * len(domains)
+    fig_w = 2.0 * half_w + 1.2
+    block_h = 1.6 + 3.0 * map_h + 2.0
+    fig_h = 2.0 * block_h + 2.1
+    fig = plt.figure(figsize=(fig_w, fig_h))
+    outer = gridspec.GridSpec(
+        2, 2, figure=fig, hspace=0.20, wspace=0.14,
+        left=0.05, right=0.995, top=0.925, bottom=0.075,
+    )
+
+    ccrs, cfeature, has_cartopy = cc._try_import_cartopy()
+    if not has_cartopy:
+        warnings.warn("cartopy not available; maps render without coastlines.", stacklevel=2)
+
+    cbar_jobs: list[tuple[object, object, object]] = []
+    for half, (_label, keys, _grid) in enumerate(OVERVIEW_HALVES):
+        rows_sel, best_sel, omitted_sel = selection[keys[0]]
+        for block, key in enumerate(keys):
+            sub = gridspec.GridSpecFromSubplotSpec(
+                5, len(domains), subplot_spec=outer[block, half],
+                height_ratios=[1.25, 0.16, 1.0, 1.0, 1.0], width_ratios=aspects,
+                hspace=0.64, wspace=0.32,
+            )
+            for col, domain in enumerate(domains):
+                entry = entries[(domain, key)]
+                pred, _ = _pred_for_condition(entry, "perfect")
+                truth = np.asarray(entry.truth_signal.values, dtype=float)
+                best = best_sel[(domain, key)]
+                fields = [truth] + [
+                    v for v in (_model_field(pred, b.model) for b in best) if v is not None
+                ]
+                cmap, norm, *_ = metric_color_scale(domain, key, fields, n_levels=n_levels)
+                lon, lat, _, _ = cc._resolve_plot_coords(entry.truth_signal)
+
+                ax_sc = fig.add_subplot(sub[0, col])
+                _scatter_points(
+                    ax_sc, rows_sel[(domain, key)], best,
+                    show_ylabel=(col == 0), metric_key=key,
+                    omitted_models=omitted_sel[(domain, key)],
+                    label_size=OVERVIEW_FONT_LABEL, tick_size=OVERVIEW_FONT_TICK,
+                    note_size=OVERVIEW_FONT_TICK,
+                )
+                ax_sc.set_title(domain, fontsize=OVERVIEW_FONT_DOMAIN, fontweight="bold", pad=5)
+
+                projection = cc._map_projection(domain, ccrs) if ccrs is not None else None
+                map_specs = [("RCM", truth, None)] + [
+                    (b.rank, _model_field(pred, b.model), b) for b in best
+                ]
+                ax_map = None
+                for row, (title, values, sel) in enumerate(map_specs[:3], start=2):
+                    ax_map = (
+                        fig.add_subplot(sub[row, col], projection=projection)
+                        if projection is not None else fig.add_subplot(sub[row, col])
+                    )
+                    _draw_map(
+                        ax_map, values, cmap=cmap, norm=norm, lon=lon, lat=lat,
+                        ccrs=ccrs, cfeature=cfeature,
+                        mask_nonpositive=key in TEMP_METRIC_KEYS,
+                    )
+                    if sel is None:
+                        ax_map.set_title(title, fontsize=OVERVIEW_FONT_RCM, fontweight="bold", pad=4)
+                    else:
+                        # Rank and full model name on two lines, so long names keep their size.
+                        ax_map.set_title(
+                            f"{title}\n{_overview_model_label(sel.model)}",
+                            fontsize=OVERVIEW_FONT_MODEL, fontweight="bold",
+                            color=_class_color(sel.model_class), pad=4, linespacing=1.15,
+                        )
+                cbar_jobs.append((ax_map, cmap, norm))
+
+    fig.canvas.draw()
+    for anchor, cmap, norm in cbar_jobs:
+        pos = anchor.get_position()
+        cax = fig.add_axes([pos.x0, max(0.004, pos.y0 - 0.013), pos.width, 0.0055])
+        cbar = fig.colorbar(
+            ScalarMappable(norm=norm, cmap=cmap), cax=cax,
+            orientation="horizontal", spacing="proportional",
+        )
+        tick_vals = _colorbar_tick_values(norm.boundaries, max_labels=3)
+        cbar.set_ticks(tick_vals)
+        cbar.set_ticklabels([_format_cbar_tick(v) for v in tick_vals])
+        cbar.ax.tick_params(labelsize=OVERVIEW_FONT_TICK, pad=1, length=2)
+
+    # Variable headers on top; each block carries its signal label in the same font.
+    for half, (label, keys, _grid) in enumerate(OVERVIEW_HALVES):
+        for block, key in enumerate(keys):
+            bbox = outer[block, half].get_position(fig)
+            x_mid = bbox.x0 + 0.5 * bbox.width
+            if block == 0:
+                fig.text(
+                    x_mid, bbox.y1 + 0.054, label, ha="center", va="bottom",
+                    fontsize=OVERVIEW_FONT_VARIABLE, fontweight="bold",
+                )
+            fig.text(
+                x_mid, bbox.y1 + 0.024, METRIC_YLABELS.get(key, cc._metric_by_key(key).cbar_label),
+                ha="center", va="bottom", fontsize=OVERVIEW_FONT_HEADER, fontweight="bold",
+            )
+
+    legend_handles = [
+        Patch(facecolor=COLOR_GEN, edgecolor=COLOR_GEN, label="Generative"),
+        Patch(facecolor=COLOR_DET, edgecolor=COLOR_DET, label="Deterministic"),
+        Line2D([0], [0], marker="o", color="w", markerfacecolor="none",
+               markeredgecolor="#666666", markersize=8, label="With orography"),
+        Line2D([0], [0], marker="o", color="w", markerfacecolor="#666666",
+               markeredgecolor="#666666", markersize=8, label="No orography"),
+    ]
+    fig.legend(
+        handles=legend_handles, loc="lower center", ncol=len(legend_handles),
+        fontsize=OVERVIEW_FONT_LEGEND, frameon=False, bbox_to_anchor=(0.5, 0.0),
+    )
+
+    output_dir.mkdir(parents=True, exist_ok=True)
+    stem = output_dir / "cc_signal_spatial_corr_perfect"
+    if period != "end_century":
+        stem = output_dir / f"cc_signal_spatial_corr_perfect_{period}"
+    fig.savefig(f"{stem}.pdf", bbox_inches="tight")
+    fig.savefig(f"{stem}.png", bbox_inches="tight", dpi=110)
+    plt.close(fig)
+    print(f"Wrote {stem}.pdf / .png", flush=True)
+
+
+# ---------------------------------------------------------------------------
 # CLI / main
 # ---------------------------------------------------------------------------
 def resolve_domains(cli_domains: list[str] | None) -> tuple[str, ...]:
@@ -1074,6 +1295,14 @@ def parse_args() -> argparse.Namespace:
         "--no-outlier-filter",
         action="store_true",
         help="Keep all models (disable area-mean CC-signal outlier removal)",
+    )
+    parser.add_argument(
+        "--perfect-overview",
+        action="store_true",
+        help=(
+            "Write one perfect-only figure with all domains, temperature (land) on the "
+            "left and precipitation on the right, from the existing spatial_metrics*.csv"
+        ),
     )
     cc.add_grid_argument(parser)
     return parser.parse_args()
@@ -1181,6 +1410,17 @@ def main() -> None:
     metric_keys = tuple(m.key for m in metrics)
     if args.n_levels < 2:
         raise ValueError("--n-levels must be >= 2")
+    if args.perfect_overview:
+        generate_perfect_overview(
+            cache_dir=args.cache_dir,
+            local_dir=args.local_dir,
+            output_dir=args.output_dir,
+            domains=domains,
+            period=args.period,
+            n_levels=args.n_levels,
+            filter_outliers=not args.no_outlier_filter,
+        )
+        return
 
     print(
         f"cc_signal_spatial_corr: domains={domains} metrics={metric_keys} period={args.period} "

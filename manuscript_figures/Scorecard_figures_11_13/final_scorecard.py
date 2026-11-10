@@ -8,14 +8,6 @@ Three scorecard styles, light->dark grey performance colormap.
   Style 3 -- "overall_rank":  Generative (left) | Deterministic (right),
               4-level column headers, background shading, rotated side labels,
               dashed separator, triangle legend -- matches reference layout.
-
-Fixes
------
-  1. Unique ranks  -- method="average" per-metric, method="first" for display
-  2. n_global      -- counts only models with >=1 finite metric value
-  3. Grey colormap -- #f5f5f5 (highest/lightest) to #1a1a1a (lowest/darkest)
-  4. Side-by-side  -- Generative | Deterministic in overall rank
-  5. Bigger titles -- suptitle 17pt, panel titles 15pt
 """
 from __future__ import annotations
 

@@ -19,6 +19,12 @@ ESD cache for spatial fields and area-mean metadata/outlier filtering.
 
 Temperature (`_tas`) and precipitation (`_pr`) are written as separate PDFs.
 
+`--perfect-overview` writes `figs/cc_signal_spatial_corr_perfect.{pdf,png}`: perfect
+framework only, one column per domain (scatter, then RCM / Best 1 / Best 2 maps),
+temperature on the left (land metrics from `spatial_metrics_land.csv`) and
+precipitation on the right (`spatial_metrics.csv`). Run the two default modes first
+so both metric caches exist.
+
 ## Run
 
 ```bash
@@ -27,4 +33,5 @@ cd ../figures/cc_signal_spatial_corr
 python generate_figure.py
 python generate_figure.py --domains ALPS --force
 python generate_figure.py --grid land   # tasmax corr/MAE over land; no pr_land PDF
+python generate_figure.py --perfect-overview   # paper figure: perfect only, all domains, tas (land) | pr
 ```

@@ -47,9 +47,10 @@ COLOR_GEN = "#1b7837"
 COLOR_DET = "#d95f0e"
 RCM_EDGE = "#111111"
 
-DEFAULT_N_COLS = 4
+DEFAULT_N_COLS: int | None = None  # None: pick per domain to fill a portrait page
+PAGE_ASPECT = 0.76  # usable width / height of a supplement page (6 in x ~7.9 in)
 DEFAULT_N_LEVELS = 18
-RCM_COLSPAN = 2  # RCM spans this many columns in row 0
+RCM_COLSPAN = 1  # RCM spans this many columns in row 0
 
 COLORBAR_LIMIT_DEFAULT: float | None = None
 COLORBAR_LIMITS: dict[tuple[str, str], float | None] = {
@@ -67,9 +68,22 @@ def _class_color(model_class: str) -> str:
     return COLOR_GEN if model_class == "generative" else COLOR_DET
 
 
+TITLE_WRAP = 21  # longer names are split onto two lines at a space
+
+
 def _short_model_label(name: str) -> str:
-    """Single-line panel title (no line breaks — avoids colliding with the map above)."""
-    return name.replace("_", " ")
+    """Panel title; names longer than TITLE_WRAP break once at a space."""
+    label = name.replace("_", " ")
+    if len(label) > TITLE_WRAP and " " in label:
+        head, _, tail = label.rpartition(" ")
+        label = f"{head}\n{tail}"
+    return label
+
+
+def _fitted_fontsize(width_in: float, *, max_size: float = FONT_PANEL) -> float:
+    """Largest bold font size (up to ``max_size``) that fits TITLE_WRAP characters in ``width_in``."""
+    # Bold DejaVu Sans averages about 0.66 em per character.
+    return min(max_size, 0.95 * width_in * 72.0 / (0.66 * TITLE_WRAP))
 
 
 def _configured_limit(domain: str, metric_key: str) -> float | None:
@@ -270,6 +284,15 @@ def domain_map_aspect(entry: cc.DomainMetricCache) -> float:
     return float(np.clip(dlon / dlat, 0.6, 2.5))
 
 
+def auto_n_cols(n_models: int, geo_aspect: float, rcm_colspan: int) -> int:
+    """Column count whose grid shape is closest to a portrait page."""
+    def page_misfit(n_cols: int) -> float:
+        rows = _n_map_rows(n_models, n_cols, min(rcm_colspan, n_cols))
+        # 1.18: panel title height relative to the map height
+        return abs(n_cols * geo_aspect / (rows * 1.18) - PAGE_ASPECT)
+    return min(range(4, 9), key=page_misfit)
+
+
 def _n_map_rows(n_models: int, n_cols: int, rcm_colspan: int) -> int:
     """Rows needed when RCM spans ``rcm_colspan`` cells in row 0."""
     span = min(max(1, rcm_colspan), n_cols)
@@ -287,7 +310,7 @@ def generate_figure(
     mode: str,
     model_filter: list[str] | None,
     output_dir: Path,
-    n_cols: int,
+    n_cols: int | None,
     n_levels: int,
 ) -> None:
     ccrs, cfeature, has_cartopy = cc._try_import_cartopy()
@@ -319,12 +342,14 @@ def generate_figure(
     lat = np.asarray(lat, dtype=float)
     is_temp = metric.key in TEMP_METRIC_KEYS
 
-    rcm_span = min(RCM_COLSPAN, n_cols)
     n_models = len(model_panels)
+    if n_cols is None:
+        n_cols = auto_n_cols(n_models, domain_map_aspect(entry), RCM_COLSPAN)
+    rcm_span = min(RCM_COLSPAN, n_cols)
     n_rows = _n_map_rows(n_models, n_cols, rcm_span)
 
     geo_aspect = domain_map_aspect(entry)
-    panel_h = 1.55
+    panel_h = 1.25
     panel_w = panel_h * geo_aspect
     fig_w = 0.45 + panel_w * n_cols
     fig_h = 0.30 + panel_h * n_rows + 0.28
@@ -346,7 +371,7 @@ def generate_figure(
         n_cols,
         subplot_spec=outer[0],
         wspace=0.02,
-        hspace=0.14,
+        hspace=0.24,
     )
 
     def _add_map_ax(spec):
@@ -390,9 +415,10 @@ def generate_figure(
             cfeature=cfeature,
             mask_nonpositive=is_temp,
         )
+        label = _short_model_label(name)
         ax.set_title(
-            _short_model_label(name),
-            fontsize=FONT_PANEL,
+            label,
+            fontsize=_fitted_fontsize(panel_w),
             fontweight="bold",
             pad=2,
             color=_class_color(mclass),
@@ -510,7 +536,7 @@ def parse_args() -> argparse.Namespace:
         type=int,
         default=DEFAULT_N_COLS,
         metavar="N",
-        help=f"Model-grid columns (default: {DEFAULT_N_COLS})",
+        help="Model-grid columns (default: chosen per domain to fill a portrait page)",
     )
     parser.add_argument(
         "--n-levels",
@@ -530,7 +556,7 @@ def main() -> None:
     modes = tuple(args.modes) if args.modes is not None else MODES
     metrics = tuple(cc._metric_by_key(k) for k in metric_keys)
 
-    if args.n_cols < 1:
+    if args.n_cols is not None and args.n_cols < 1:
         raise ValueError("--n-cols must be >= 1")
     if args.n_levels < 2:
         raise ValueError("--n-levels must be >= 2")

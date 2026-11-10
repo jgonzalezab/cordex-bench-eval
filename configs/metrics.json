@@ -80,6 +80,14 @@
       "var_x": "pr",
       "var_y": "tasmax",
       "member_handling": "random"
+    },
+    "lhd": {
+      "type": "lhd",
+      "member_handling": "all"
+    },
+    "perkins_skill_score": {
+      "type": "perkins_skill_score",
+      "member_handling": "all"
     }
   },
   "defaults": {

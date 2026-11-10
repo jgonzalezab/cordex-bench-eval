@@ -18,8 +18,7 @@ Layout
     +-----------------------------------+
 
 * Top-3 / bottom-3 are sampled from the top-``--pool`` and from
-  ``[N-bot_pool, N-bot_exclude)`` of the ranking, so the bottom row shows
-  "bad but still reasonable" models rather than the absolute worst.
+  ``[N-bot_pool, N-bot_exclude)`` of the ranking.
 * ALPS is rendered via ``pcolormesh(lon2d, lat2d, field, transform=PlateCarree())``
   to handle the rotated-pole curvilinear grid.
 * Each map panel shows the area-mean signal (e.g. "+2.5 K") in the top-right

@@ -4,9 +4,8 @@ plot_daily_snapshot.py
 ======================
 Single-day comparison of downscaled fields against the ground truth, for
 3 randomly-chosen "top" models (from the top ``--pool``) and 3 randomly-
-chosen "bottom" models (from ranks ``[N-bot_pool, N-bot_exclude)`` — we
-deliberately skip the very worst ``--bot-exclude`` models, which are
-typically so bad they swamp the plot).
+chosen "bottom" models (from ranks ``[N-bot_pool, N-bot_exclude)``,
+skipping the worst ``--bot-exclude`` models).
 
 Figure layout
 -------------

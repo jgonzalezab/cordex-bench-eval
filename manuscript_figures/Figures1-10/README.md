@@ -31,8 +31,7 @@ extracts one absolute-mean scalar per file, and produces:
 * **`raw_scores.csv`** — every harvested `(model, domain, variable, experiment, config, metric, value)` scalar.
 * **`model_rankings.json`** — overall ranks keyed by `(variable, experiment)`, consumed by the other three plot scripts.
 
-Each scorecard panel mirrors the style in the reference figure you shared:
-triangle-split cells (▲ CV, ▽ OOS), shaded by per-column **global rank**
+Each scorecard panel uses triangle-split cells (▲ CV, ▽ OOS), shaded by per-column **global rank**
 (grey, darker = worse), and a blue rank column on the right (dark navy = rank 1).
 Rows are grouped **Generative → Deterministic → Other**, with `+ orog`
 variants rendered as tan indented siblings when they sit directly beneath

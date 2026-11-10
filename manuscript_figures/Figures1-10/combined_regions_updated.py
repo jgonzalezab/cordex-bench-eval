@@ -468,7 +468,6 @@ def _draw_rmse_kde_inset(ax, all_rmse, tops, bots, variable):
     vals  = vals[ok]
     if vals.size == 0:
         ax.set_axis_off(); return
-    # let me see if I can remove the mean
     vals_mean = vals.mean()
     vals_std = vals.std()
     vals = vals[vals < vals_mean + 1.95 * vals_std]

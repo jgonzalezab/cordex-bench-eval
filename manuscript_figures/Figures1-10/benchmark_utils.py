@@ -1,8 +1,6 @@
 """
 benchmark_utils.py  —  shared helpers for the CORDEX-ML-Bench plot suite.
 
-What's new in this version
---------------------------
 * Per-variable, per-experiment rankings (see model_rankings.json).
 * ``sample_top_bottom`` — draws N models from the top-POOL and bottom-POOL
   at random, so every run shows a different mix of models.
@@ -57,11 +55,8 @@ _PRECIP_STOPS = [
 ]
 PRECIP_CMAP = LinearSegmentedColormap.from_list("precip_blues", _PRECIP_STOPS, N=256)
 
-# A vivid, high-dynamic-range scale for daily precipitation snapshots.
-# Goes white → very-pale teal → teal → blue → indigo → violet → magenta →
-# fiery red → yellow-white, so the hottest pixels really pop. Intended for
-# vmax clipped at the wettest-day 99.9th percentile so extreme convective
-# cells stand out against a drizzle-dominated background.
+# High-dynamic-range scale for daily precipitation snapshots.
+# vmax is clipped at the wettest-day 99.9th percentile.
 _PRECIP_WET_STOPS = [
     "#ffffff",   # 0 mm — pure white
     "#edfbfb",   # drizzle
@@ -91,7 +86,7 @@ _BRBG_STOPS = [
 ]
 BRBG_CMAP = LinearSegmentedColormap.from_list("brbg_custom", _BRBG_STOPS, N=256)
 
-# YlOrRd for temperature change signals (1-6 K feels like home on this scale).
+# YlOrRd for temperature change signals.
 _YLORRD_STOPS = [
     "#ffffcc", "#ffeda0", "#fed976", "#feb24c",
     "#fd8d3c", "#fc4e2a", "#e31a1c", "#bd0026", "#800026",
@@ -709,7 +704,7 @@ def plot_map(ax, field: xr.DataArray, *, cmap, vmin, vmax, data_crs,
 
     If ``lon2d`` / ``lat2d`` are provided (2-D curvilinear grids, e.g. ALPS
     rotated-pole), the field is drawn in PlateCarree and ``data_crs`` is
-    ignored for the pcolormesh. This is what the user requested for ALPS:
+    ignored for the pcolormesh:
     ``ax.pcolormesh(lon2d, lat2d, field, transform=PlateCarree())``.
     """
     if lon2d is not None and lat2d is not None:

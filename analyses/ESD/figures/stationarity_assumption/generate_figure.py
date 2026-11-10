@@ -90,6 +90,13 @@ CHUNK_NN4 = 8
 MIN_SAMPLES_PAD = 2
 GLM_SIM_SEED = 0
 EARTH_RADIUS_KM = 6371.0
+HUMIDITY_CHOICES = ("q", "rh")
+
+# Predictor options, set once by configure_predictors(). Module-level so that
+# the sub-domain figure, which reuses _open_predictors/predict_fields, builds
+# predictors the same way as the fit it applies.
+HUMIDITY = "q"
+STANDARDISE_RIDGE = False
 
 CACHE_ORACLE = "oracle_signals.csv"
 CACHE_ORACLE_LAND = "oracle_signals_land.csv"
@@ -97,7 +104,7 @@ CACHE_META = "oracle_meta.csv"
 ORACLE_FIELDS = ("domain", "metric", "period", "condition", "signal")
 META_FIELDS = (
     "domain", "condition", "train_source", "n_predictors", "predictors",
-    "pr_model", "n_neighbours", "glm_simulate",
+    "pr_model", "n_neighbours", "glm_simulate", "humidity", "ridge_standardised",
 )
 
 SPATIAL_DIM_PAIRS = (
@@ -226,6 +233,46 @@ def _attach_target_geo(pred_ds: xr.Dataset, target: xr.DataArray) -> xr.Dataset:
     return pred_ds.assign_coords(assign)
 
 
+def configure_predictors(humidity: str = "q", standardise_ridge: bool = False) -> None:
+    """Humidity variable (q, or rh derived from q and t) and ridge scaling."""
+    global HUMIDITY, STANDARDISE_RIDGE
+    if humidity not in HUMIDITY_CHOICES:
+        raise ValueError(f"humidity must be one of {HUMIDITY_CHOICES}, got {humidity!r}")
+    HUMIDITY = humidity
+    STANDARDISE_RIDGE = bool(standardise_ridge)
+
+
+def relative_humidity(q: xr.DataArray, t: xr.DataArray, p_hpa: float) -> xr.DataArray:
+    """RH (fraction) from specific humidity (kg/kg) and temperature (K), Bolton (1980)."""
+    p = p_hpa * 100.0
+    e = q * p / (0.622 + 0.378 * q)
+    es = 611.2 * np.exp(17.67 * (t - 273.15) / (t - 29.65))
+    return (e / es).astype(np.float32)
+
+
+def _humidity_name(name: str) -> str:
+    """``q_<level>`` becomes ``rh_<level>`` when HUMIDITY is rh."""
+    if HUMIDITY == "rh" and name.startswith("q_") and name[2:].isdigit():
+        return f"rh_{name[2:]}"
+    return name
+
+
+def humidity_to_rh(ds: xr.Dataset) -> xr.Dataset:
+    """Replace each ``q_<level>`` by ``rh_<level>``, keeping the variable order."""
+    out: dict[str, xr.DataArray] = {}
+    for name, da in ds.data_vars.items():
+        new = _humidity_name(name)
+        if new == name:
+            out[name] = da
+            continue
+        level = name[2:]
+        if f"t_{level}" not in ds:
+            raise KeyError(f"RH at {level} hPa needs t_{level}")
+        out[new] = relative_humidity(da, ds[f"t_{level}"], float(level))
+        out[new].attrs = {"units": "1", "long_name": f"relative humidity at {level} hPa"}
+    return xr.Dataset(out, coords=ds.coords, attrs=ds.attrs)
+
+
 def load_predictor(path: Path) -> xr.Dataset:
     ds = xr.open_dataset(path)
     ds = ds.drop_vars("time_bnds", errors="ignore")
@@ -233,6 +280,8 @@ def load_predictor(path: Path) -> xr.Dataset:
         da = ds[var]
         if np.issubdtype(da.dtype, np.floating):
             ds[var] = da.where(da < FILL_THRESHOLD)
+    if HUMIDITY == "rh":
+        ds = humidity_to_rh(ds)
     return ds
 
 
@@ -274,7 +323,7 @@ def list_predictor_var_names(path: Path) -> tuple[str, ...]:
                 continue
             if not np.issubdtype(da.dtype, np.floating):
                 continue
-            names.append(name)
+            names.append(_humidity_name(name))
         return tuple(names)
 
 
@@ -378,12 +427,16 @@ def fit_ridge_batch(
     y: np.ndarray,
     lambda_scale: float | None = None,
     n_jobs: int = 1,
+    standardise: bool = False,
 ) -> tuple[np.ndarray, np.ndarray]:
     """x: (T, L, P), y: (T, L) → intercept (L,), beta (L, P).
 
     The default call (``lambda_scale is None``, ``n_jobs=1``) is the historical
     ridge: predictors are centred but not scaled, and the penalty is
     ``LAMBDA_SCALE`` times the mean diagonal of the centred Gram matrix.
+    With ``standardise`` each column is also divided by its training standard
+    deviation (penalty ``LAMBDA_SCALE * n``, as in the GLM), and the
+    coefficients are mapped back to the original units.
     """
     _, n_loc, n_pred = x.shape
     intercept = np.full(n_loc, np.nan, dtype=np.float64)
@@ -406,6 +459,11 @@ def fit_ridge_batch(
         y_mean = float(yv.mean())
         xc = xv - x_mean
         yc = yv - y_mean
+        sd = None
+        if standardise:
+            sd = xc.std(axis=0)
+            sd = np.where(sd > 0, sd, 1.0)
+            xc = xc / sd
         gram = xc.T @ xc
         diag_mean = float(np.mean(np.diag(gram)))
         lam = scale * diag_mean if np.isfinite(diag_mean) and diag_mean > 0 else scale
@@ -415,6 +473,8 @@ def fit_ridge_batch(
             solved = np.linalg.solve(gram, rhs)
         except np.linalg.LinAlgError:
             solved, *_ = np.linalg.lstsq(gram, rhs, rcond=None)
+        if sd is not None:
+            solved = solved / sd
         return y_mean - x_mean @ solved, solved
 
     if n_jobs <= 1 or n_loc <= 1:
@@ -501,7 +561,14 @@ def neighbour_feature_names(var_names: tuple[str, ...], n_neighbours: int) -> tu
     )
 
 
-def variant_suffix(pr_model: str, n_neighbours: int, simulate: bool) -> str:
+def variant_suffix(
+    pr_model: str,
+    n_neighbours: int,
+    simulate: bool,
+    *,
+    humidity: str = "q",
+    standardise_ridge: bool = False,
+) -> str:
     """Filename suffix. Empty for the historical linear, one-neighbour oracle."""
     parts: list[str] = []
     if pr_model == "glm":
@@ -510,22 +577,38 @@ def variant_suffix(pr_model: str, n_neighbours: int, simulate: bool) -> str:
         parts.append("nn4")
     if simulate:
         parts.append("sim")
+    if humidity == "rh":
+        parts.append("rh")
+    if standardise_ridge:
+        parts.append("std")
     return "_".join(parts)
 
 
-def oracle_legend_label(pr_model: str, n_neighbours: int, simulate: bool) -> str:
+def oracle_legend_label(
+    pr_model: str,
+    n_neighbours: int,
+    simulate: bool,
+    *,
+    humidity: str = "q",
+    standardise_ridge: bool = False,
+) -> str:
+    extras: list[str] = []
+    if int(n_neighbours) == 4:
+        extras.append("4 NN")
     if pr_model == "glm":
         label = "GLM (Bernoulli-Gamma)"
-        extras: list[str] = []
-        if int(n_neighbours) == 4:
-            extras.append("4 NN")
         if simulate:
             extras.append("stochastic")
+        if humidity == "rh":
+            extras.append("RH")
         if extras:
             label = f"{label}, {', '.join(extras)}"
         return label
-    if int(n_neighbours) == 4:
-        return "Linear model (4 NN)"
+    if humidity == "rh":
+        extras.append("RH")
+    # standardise_ridge stays out of the label (it is a fitting detail, kept in the suffix).
+    if extras:
+        return f"Linear model ({', '.join(extras)})"
     return "Linear model"
 
 
@@ -776,12 +859,16 @@ def fit_fields(
         t_len, ny, nx, _ = x.shape
         x_flat = x.reshape(t_len, ny * nx, n_feat)
         y_tas_flat = y_tas[:, ysl, xsl].reshape(t_len, ny * nx)
-        icept, beta = fit_ridge_batch(x_flat, y_tas_flat, n_jobs=n_jobs)
+        icept, beta = fit_ridge_batch(
+            x_flat, y_tas_flat, n_jobs=n_jobs, standardise=STANDARDISE_RIDGE,
+        )
         intercepts["tasmax"][ysl, xsl] = icept.reshape(ny, nx)
         betas["tasmax"][:, ysl, xsl] = np.moveaxis(beta.reshape(ny, nx, n_feat), 2, 0)
         y_pr_flat = y_pr[:, ysl, xsl].reshape(t_len, ny * nx)
         if pr_model == "linear":
-            icept, beta = fit_ridge_batch(x_flat, y_pr_flat, n_jobs=n_jobs)
+            icept, beta = fit_ridge_batch(
+                x_flat, y_pr_flat, n_jobs=n_jobs, standardise=STANDARDISE_RIDGE,
+            )
             intercepts["pr"][ysl, xsl] = icept.reshape(ny, nx)
             betas["pr"][:, ysl, xsl] = np.moveaxis(beta.reshape(ny, nx, n_feat), 2, 0)
         else:
@@ -1109,6 +1196,8 @@ def write_coefficients(
     ds.attrs["pr_model"] = pr_model
     ds.attrs["n_neighbours"] = int(n_neighbours)
     ds.attrs["glm_simulate"] = int(bool(simulate))
+    ds.attrs["humidity"] = HUMIDITY
+    ds.attrs["ridge_standardised"] = int(STANDARDISE_RIDGE)
     if pr_model == "glm":
         ds.attrs["wet_threshold_mm"] = float(pr_glm.WET_THRESHOLD_MM)
         ds.attrs["pr_occ_link"] = "logit"
@@ -1118,13 +1207,15 @@ def write_coefficients(
     ds.close()
 
 
-def meta_key(row: dict) -> tuple[str, str, str, str, str]:
+def meta_key(row: dict) -> tuple[str, ...]:
     return (
         str(row.get("domain", "")),
         str(row.get("condition", "")),
         str(row.get("pr_model") or "linear"),
         str(row.get("n_neighbours") or "1"),
         str(row.get("glm_simulate") or "0"),
+        str(row.get("humidity") or "q"),
+        str(row.get("ridge_standardised") or "0"),
     )
 
 
@@ -1375,6 +1466,8 @@ def compute_domain_condition(
         "pr_model": pr_model,
         "n_neighbours": str(n_neighbours),
         "glm_simulate": "1" if simulate else "0",
+        "humidity": HUMIDITY,
+        "ridge_standardised": "1" if STANDARDISE_RIDGE else "0",
     }
     return rows_all, rows_land, meta
 
@@ -1439,6 +1532,12 @@ def load_perfect_train_fit(
                 f"{path.name} is pr_model={stored_model}, n_neighbours={stored_nn}, "
                 f"glm_simulate={stored_sim}; requested pr_model={pr_model}, "
                 f"n_neighbours={n_neighbours}, glm_simulate={int(bool(simulate))}"
+            )
+        stored_humidity = str(ds.attrs.get("humidity", "q"))
+        if stored_humidity != HUMIDITY:
+            raise ValueError(
+                f"{path.name} was fitted with humidity={stored_humidity}; "
+                f"predictors are being built with humidity={HUMIDITY}"
             )
         feature_names = tuple(str(value) for value in ds["predictor"].values)
         intercepts: dict[str, np.ndarray] = {}
@@ -1643,12 +1742,13 @@ def compute_all(
     simulate: bool,
     n_jobs: int,
     suffix: str,
+    conditions: tuple[str, ...] = CONDITIONS,
 ) -> tuple[list[dict], list[dict], list[dict]]:
     rows_all: list[dict] = []
     rows_land: list[dict] = []
     meta_rows: list[dict] = []
     for domain in domains:
-        for condition in CONDITIONS:
+        for condition in conditions:
             all_i, land_i, meta = compute_domain_condition(
                 data_root, mlbenchmark_root, domain, condition, local_cache,
                 pr_model=pr_model, n_neighbours=n_neighbours, simulate=simulate,
@@ -1882,6 +1982,20 @@ def plot_signal_panel(
     return omitted_models
 
 
+VARIABLE_CHOICES = ("all", "tas", "pr")
+
+
+def metrics_for_variables(variables: str) -> tuple[MetricSpec, ...]:
+    """Metric rows of Figure A: all four, or the two of one variable."""
+    if variables == "all":
+        return METRICS
+    if variables == "tas":
+        return tuple(m for m in METRICS if m.variable == "tasmax")
+    if variables == "pr":
+        return tuple(m for m in METRICS if m.variable == "pr")
+    raise ValueError(f"Unknown --variables {variables!r}; choose from {VARIABLE_CHOICES}")
+
+
 def generate_signal_figure(
     rows: list[dict],
     references: dict[tuple[str, str, str], float],
@@ -1893,30 +2007,46 @@ def generate_signal_figure(
     grid: str = cc.GRID_ALL,
     suffix: str = "",
     oracle_label: str = "Linear model",
+    variables: str = "all",
 ) -> None:
     output_dir.mkdir(parents=True, exist_ok=True)
 
+    metrics = metrics_for_variables(variables)
     ncols = len(domains)
-    metric_gs_rows = (0, 1, 3, 4)
-    fig = plt.figure(figsize=(4.2 * ncols + 0.4, 11.0))
-    gs = fig.add_gridspec(
-        5, ncols,
-        height_ratios=[1.0, 1.0, 0.28, 1.0, 1.0],
-        hspace=0.28,
-        wspace=0.28,
-        left=0.08,
-        right=0.98,
-        top=0.96,
-        bottom=0.08,
-    )
-    axes = np.empty((len(METRICS), ncols), dtype=object)
+    if variables == "all":
+        metric_gs_rows = (0, 1, 3, 4)
+        fig = plt.figure(figsize=(4.2 * ncols + 0.4, 11.0))
+        gs = fig.add_gridspec(
+            5, ncols,
+            height_ratios=[1.0, 1.0, 0.28, 1.0, 1.0],
+            hspace=0.28,
+            wspace=0.28,
+            left=0.08,
+            right=0.98,
+            top=0.96,
+            bottom=0.08,
+        )
+    else:
+        # One variable: its two metric rows, no spacer, same panel size.
+        metric_gs_rows = (0, 1)
+        fig = plt.figure(figsize=(4.2 * ncols + 0.4, 5.9))
+        gs = fig.add_gridspec(
+            2, ncols,
+            hspace=0.30,
+            wspace=0.28,
+            left=0.08,
+            right=0.98,
+            top=0.92,
+            bottom=0.15,
+        )
+    axes = np.empty((len(metrics), ncols), dtype=object)
     for row_idx, gs_row in enumerate(metric_gs_rows):
         for col_idx in range(ncols):
             sharex = axes[0, 0] if (row_idx, col_idx) != (0, 0) else None
             axes[row_idx, col_idx] = fig.add_subplot(gs[gs_row, col_idx], sharex=sharex)
 
     all_omitted: set[str] = set()
-    for row_idx, metric in enumerate(METRICS):
+    for row_idx, metric in enumerate(metrics):
         for col_idx, domain in enumerate(domains):
             ax = axes[row_idx, col_idx]
             omitted = plot_signal_panel(
@@ -1965,6 +2095,8 @@ def generate_signal_figure(
         print(f"Omitted outlier models: {', '.join(sorted(all_omitted))}")
 
     figure_name = "stationarity_assumption" if not suffix else f"stationarity_assumption_{suffix}"
+    if variables != "all":
+        figure_name = f"{figure_name}_{variables}"
     stem = cc.pdf_stem(output_dir / figure_name, grid)
     fig.savefig(f"{stem}.pdf", bbox_inches="tight")
     plt.close(fig)
@@ -2264,6 +2396,43 @@ def parse_args() -> argparse.Namespace:
             "perfect-predictor training fit. Does not refit or rewrite coefficients."
         ),
     )
+    parser.add_argument(
+        "--variables",
+        choices=VARIABLE_CHOICES,
+        default="all",
+        help=(
+            "Rows of Figure A: all four metrics (default), or only tas / pr. "
+            "A subset adds _tas / _pr to the PDF name and skips Figure B."
+        ),
+    )
+    parser.add_argument(
+        "--humidity",
+        choices=HUMIDITY_CHOICES,
+        default="q",
+        help=(
+            "Humidity predictors: specific humidity q (default) or relative "
+            "humidity rh derived from q and t at each level. rh adds _rh to cache names."
+        ),
+    )
+    parser.add_argument(
+        "--standardise-ridge",
+        action="store_true",
+        help=(
+            "Standardise ridge predictors per cell before fitting (penalty "
+            "1e-3 * n, as in the GLM). Adds _std to cache names."
+        ),
+    )
+    parser.add_argument(
+        "--conditions",
+        nargs="+",
+        choices=CONDITIONS,
+        default=list(CONDITIONS),
+        help=(
+            "Conditions to fit (default: all). Fitting only perfect and then "
+            "running --apply-perfect-model fills the imperfect signals; "
+            "Figure B then lacks the imperfect fit."
+        ),
+    )
     cc.add_grid_argument(parser)
     return parser.parse_args()
 
@@ -2276,8 +2445,15 @@ def main() -> None:
         raise SystemExit("--apply-perfect-model cannot be combined with --plot-only")
     if args.n_jobs < 1:
         raise SystemExit("--n-jobs must be >= 1")
-    suffix = variant_suffix(args.pr_model, args.n_neighbours, args.glm_simulate)
-    oracle_label = oracle_legend_label(args.pr_model, args.n_neighbours, args.glm_simulate)
+    configure_predictors(args.humidity, args.standardise_ridge)
+    options = {"humidity": args.humidity, "standardise_ridge": args.standardise_ridge}
+    suffix = variant_suffix(args.pr_model, args.n_neighbours, args.glm_simulate, **options)
+    oracle_label = oracle_legend_label(
+        args.pr_model, args.n_neighbours, args.glm_simulate, **options,
+    )
+    if args.variables == "tas":
+        # tasmax is always the ridge, whatever the precipitation model.
+        oracle_label = oracle_legend_label("linear", args.n_neighbours, False, **options)
     variant = suffix or "linear"
     domains = cc.resolve_domains(args.domains)
     data_root, _staging, _catalog = cc.default_paths()
@@ -2336,6 +2512,7 @@ def main() -> None:
                 data_root, mlbenchmark_root, plot_domains, args.local_cache_dir,
                 pr_model=args.pr_model, n_neighbours=args.n_neighbours,
                 simulate=args.glm_simulate, n_jobs=args.n_jobs, suffix=suffix,
+                conditions=tuple(args.conditions),
             )
         all_path = oracle_csv_path(args.local_cache_dir, cc.GRID_ALL, suffix)
         land_path = oracle_csv_path(args.local_cache_dir, cc.GRID_LAND, suffix)
@@ -2360,7 +2537,10 @@ def main() -> None:
         grid=args.grid,
         suffix=suffix,
         oracle_label=oracle_label,
+        variables=args.variables,
     )
+    if args.variables != "all":
+        return
     generate_coefficient_figure(
         args.local_cache_dir,
         args.output_dir,

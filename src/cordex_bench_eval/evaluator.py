@@ -488,6 +488,8 @@ class Evaluator:
             When ``None``, falls back to ``_DEFAULT_N_MEMBERS``.
         """
         normalized = self._normalize_member_handling(member_handling)
+        if normalized == "all":
+            return pred_ds, gt_ds
         if normalized == "member_mean" and n_members is None:
             n_members = _DEFAULT_N_MEMBERS
         pred_processed = self._reduce_member_dim(pred_ds,
@@ -704,9 +706,11 @@ class Evaluator:
             return "random"
         if normalized in {"member_mean"}:
             return "member_mean"
+        if normalized in {"all", "keep"}:
+            return "all"
         raise ValueError(
             f"Unsupported member_handling='{member_handling}'. Expected one of "
-            "'mean', 'ensemble_mean', 'random', 'random_member', or 'member_mean'."
+            "'mean', 'ensemble_mean', 'random', 'random_member', 'member_mean', or 'all'."
         )
 
     def _deterministic_member_index(self, n_members: int, selection_context: str) -> int:
@@ -811,6 +815,15 @@ class Evaluator:
                 season=season,
             )
 
+        elif metric_type in {"lhd", "perkins_skill_score"}:
+            return _distribution_metric_dataset(
+                pred_ds=pred_ds,
+                gt_ds=gt_ds,
+                variable=variable,
+                metric_name=metric_name,
+                metric_type=metric_type,
+            )
+
         else:
             raise ValueError(f"Unknown metric type: {metric_type}")
 
@@ -850,6 +863,79 @@ def _load_metrics_registry(metrics_path: str | Path) -> dict:
     if not path.exists():
         raise FileNotFoundError(f"Metrics registry not found: {path}")
     return json.loads(path.read_text())
+
+
+# Histogram settings match diagnostics/compute_diagnostics_v2.py so scorecard
+# LHD and Perkins files are comparable with the existing model set.
+_PR_DISTRIBUTION_BINS = np.linspace(0.0, 600.0, 61)
+_TASMAX_DISTRIBUTION_BINS = np.linspace(-50.0, 60.0, 111)
+_LHD_MIN_COUNT = 10
+
+
+def _distribution_metric_dataset(pred_ds: xr.Dataset, gt_ds: xr.Dataset, variable: str,
+                                 metric_name: str, metric_type: str) -> xr.Dataset:
+    """Histogram distance between one prediction member and the ground truth.
+
+    Precipitation uses log-histogram distance (LHD) on mm/day bins. Maximum
+    temperature uses the Perkins skill score on degrees-Celsius bins. Ensemble
+    members are averaged by the caller.
+    """
+    celsius = variable == "tasmax" or metric_type == "perkins_skill_score"
+    bins = _TASMAX_DISTRIBUTION_BINS if celsius else _PR_DISTRIBUTION_BINS
+    pred_counts = _histogram_counts(_distribution_values(pred_ds[variable], celsius=celsius), bins)
+    truth_counts = _histogram_counts(_distribution_values(gt_ds[variable], celsius=celsius), bins)
+    if metric_type == "lhd":
+        value = _lhd_scalar(pred_counts, truth_counts, _LHD_MIN_COUNT)
+    elif metric_type == "perkins_skill_score":
+        value = _perkins_scalar(pred_counts, truth_counts)
+    else:
+        raise ValueError(f"Unknown distribution metric type: {metric_type}")
+    return xr.Dataset({metric_name: xr.DataArray(np.float64(value))})
+
+
+def _distribution_values(da: xr.DataArray, *, celsius: bool) -> xr.DataArray:
+    """Convert Kelvin tasmax to Celsius when the sample is clearly not in degC."""
+    if not celsius:
+        return da
+    units = str(da.attrs.get("units", "")).lower()
+    convert = units in {"k", "kelvin"}
+    if not convert:
+        try:
+            sample = da.isel(time=0) if "time" in da.dims else da
+            convert = float(sample.max(skipna=True).values) > 150.0
+        except (TypeError, ValueError, RuntimeError):
+            convert = False
+    if not convert:
+        return da
+    out = da - 273.15
+    out.attrs["units"] = "degC"
+    return out
+
+
+def _histogram_counts(da: xr.DataArray, bins: np.ndarray) -> np.ndarray:
+    arr = np.asarray(da.values, dtype=np.float64).ravel()
+    arr = arr[np.isfinite(arr)]
+    if arr.size == 0:
+        return np.zeros(len(bins) - 1, dtype=np.float64)
+    return np.histogram(arr, bins=bins)[0].astype(np.float64)
+
+
+def _lhd_scalar(pred_counts: np.ndarray, truth_counts: np.ndarray, min_count: int) -> float:
+    valid = (pred_counts > min_count) & (truth_counts > min_count)
+    if not np.any(valid):
+        return float("nan")
+    ratio = pred_counts[valid] / truth_counts[valid]
+    return float(np.sqrt(np.mean((10.0 * np.log10(ratio)) ** 2)))
+
+
+def _perkins_scalar(pred_counts: np.ndarray, truth_counts: np.ndarray) -> float:
+    def _probabilities(counts: np.ndarray) -> np.ndarray:
+        total = counts.sum()
+        if total <= 0:
+            return np.zeros_like(counts, dtype=np.float64)
+        return counts / total
+
+    return float(np.minimum(_probabilities(pred_counts), _probabilities(truth_counts)).sum())
 
 
 def _import_function(module_path: str) -> Callable:

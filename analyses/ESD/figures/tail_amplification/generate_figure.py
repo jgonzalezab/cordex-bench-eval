@@ -372,10 +372,10 @@ def plot_panel(
     ax.set_aspect("equal", adjustable="box")
     ax.grid(True, alpha=0.25, linewidth=0.5)
     ax.set_axisbelow(True)
-    ax.tick_params(labelsize=8, pad=2)
-    ax.set_xlabel(pair.mean.ylabel, fontsize=9)
+    ax.tick_params(labelsize=9, pad=2)
+    ax.set_xlabel(pair.mean.ylabel, fontsize=10)
     if show_ylabel:
-        ax.set_ylabel(pair.extreme.ylabel, fontsize=9)
+        ax.set_ylabel(pair.extreme.ylabel, fontsize=10)
 
     if omitted_models:
         note = "Omitted: " + ", ".join(sorted(omitted_models))
@@ -495,6 +495,89 @@ def generate_figure(
     print(f"Wrote {stem}.pdf")
 
 
+def generate_combined_figure(
+    rows: list[dict],
+    references: dict[tuple[str, str, str], float],
+    output_dir: Path,
+    *,
+    domains: tuple[str, ...],
+    filter_outliers: bool = True,
+    grid: str = cc.GRID_ALL,
+) -> None:
+    """Perfect and imperfect blocks in one figure, with block titles and a single legend."""
+    output_dir.mkdir(parents=True, exist_ok=True)
+    lookup = _signal_lookup(rows)
+    ncols = len(domains)
+    fig = plt.figure(figsize=(4.0 * ncols + 0.6, 15.0))
+    gs = fig.add_gridspec(
+        5, ncols,
+        height_ratios=[1.0, 1.0, 0.30, 1.0, 1.0],
+        hspace=0.42,
+        wspace=0.34,
+        left=0.09,
+        right=0.98,
+        top=0.95,
+        bottom=0.07,
+    )
+    block_rows = {"perfect": (0, 1), "imperfect": (3, 4)}
+    block_titles = {"perfect": "Perfect predictors", "imperfect": "Imperfect predictors"}
+    all_omitted: set[str] = set()
+    first_axes: dict[str, plt.Axes] = {}
+    for condition in CONDITIONS:
+        for row_idx, (gs_row, pair) in enumerate(zip(block_rows[condition], PAIRS)):
+            for col_idx, domain in enumerate(domains):
+                ax = fig.add_subplot(gs[gs_row, col_idx])
+                limits = _paired_limits(
+                    lookup, references,
+                    domain=domain, pair=pair, filter_outliers=filter_outliers,
+                )
+                all_omitted |= plot_panel(
+                    ax, lookup, references,
+                    domain=domain, pair=pair, condition=condition, limits=limits,
+                    show_ylabel=True, filter_outliers=filter_outliers,
+                )
+                if row_idx == 0:
+                    ax.set_title(domain, fontweight="bold", fontsize=11, pad=8)
+                    if col_idx == 0:
+                        first_axes[condition] = ax
+
+    fig.canvas.draw()
+    for condition, ax in first_axes.items():
+        y_top = ax.get_position().y1
+        fig.text(
+            0.5, y_top + 0.03, block_titles[condition],
+            ha="center", va="bottom", fontsize=14, fontweight="bold",
+        )
+
+    legend_handles = [
+        Patch(facecolor=COLOR_DET, edgecolor=COLOR_DET, label="Deterministic"),
+        Patch(facecolor=COLOR_GEN, edgecolor=COLOR_GEN, label="Generative"),
+        Line2D([0], [0], marker="o", color="w", markerfacecolor="none",
+               markeredgecolor="#666666", markersize=7, label="With orography"),
+        Line2D([0], [0], marker="o", color="w", markerfacecolor="#666666",
+               markeredgecolor="#666666", markersize=7, label="No orography"),
+        Line2D([0], [0], marker="*", color="w", markerfacecolor=COLOR_REF,
+               markeredgecolor=COLOR_REF, markersize=11, linestyle="None",
+               label="RCM reference"),
+    ]
+    if filter_outliers:
+        legend_handles.append(
+            Line2D([0], [0], marker="^", color="w", markerfacecolor="none",
+                   markeredgecolor="#666666", markersize=7, linestyle="None",
+                   label="Outlier omitted"),
+        )
+    fig.legend(
+        handles=legend_handles, loc="lower center", ncol=3, frameon=False,
+        fontsize=11, bbox_to_anchor=(0.5, 0.0),
+    )
+    if filter_outliers and all_omitted:
+        print(f"Omitted outlier models (combined): {', '.join(sorted(all_omitted))}")
+    stem = cc.pdf_stem(output_dir / "tail_amplification", grid)
+    fig.savefig(f"{stem}.pdf", bbox_inches="tight")
+    plt.close(fig)
+    print(f"Wrote {stem}.pdf")
+
+
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output-dir", type=Path, default=HERE / "figs")
@@ -523,6 +606,11 @@ def parse_args() -> argparse.Namespace:
         "--no-outlier-filter",
         action="store_true",
         help="Plot all signals including outliers (no panel clipping or omission notes)",
+    )
+    parser.add_argument(
+        "--combined",
+        action="store_true",
+        help="Write one figure with perfect and imperfect blocks (paper figure)",
     )
     cc.add_grid_argument(parser)
     return parser.parse_args()
@@ -558,6 +646,12 @@ def main() -> None:
     else:
         plot_domains = tuple(dict.fromkeys(row["domain"] for row in rows)) or domains
 
+    if args.combined:
+        generate_combined_figure(
+            rows, references, args.output_dir, domains=plot_domains,
+            filter_outliers=not args.no_outlier_filter, grid=args.grid,
+        )
+        return
     for condition in dict.fromkeys(args.settings):
         generate_figure(
             rows,

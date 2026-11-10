@@ -46,6 +46,10 @@ COLOR_IMPROVE = "#2166ac"
 COLOR_WORSEN = "#b2182b"
 COLOR_NEUTRAL = "#888888"
 
+FONT_TITLE = 13.0
+FONT_LABEL = 11.0
+FONT_TICK = 10.0
+
 OVERALL_DOMAIN = "overall"
 CACHE_PAIRS = "pairs.csv"
 CACHE_SUMMARY = "pairs_summary.csv"
@@ -420,28 +424,28 @@ def plot_dumbbell_panel(
             line_color = COLOR_NEUTRAL
         ax.plot(
             [no_v, orog_v], [y_idx, y_idx],
-            color=line_color, linewidth=1.4, zorder=1, alpha=0.85,
+            color=line_color, linewidth=1.8, zorder=1, alpha=0.85,
         )
         ax.scatter(
             [no_v], [y_idx],
-            s=34, color=color, marker="o",
+            s=46, color=color, marker="o",
             edgecolors="white", linewidths=0.4, zorder=2,
         )
         ax.scatter(
             [orog_v], [y_idx],
-            s=34, facecolors="none", edgecolors=color, marker="o",
-            linewidths=1.1, zorder=3,
+            s=46, facecolors="none", edgecolors=color, marker="o",
+            linewidths=1.3, zorder=3,
         )
 
     ax.set_yticks(np.arange(n))
     if show_yticklabels:
-        ax.set_yticklabels([p.base for p in pair_order], fontsize=9)
+        ax.set_yticklabels([p.base.replace("_", "-") for p in pair_order], fontsize=FONT_LABEL)
     else:
         ax.set_yticklabels([])
     ax.set_ylim(n - 0.5, -0.5)
     ax.grid(True, axis="x", linestyle=":", linewidth=0.6, color="#dddddd", zorder=0)
     ax.set_axisbelow(True)
-    ax.tick_params(axis="x", labelsize=10)
+    ax.tick_params(axis="x", labelsize=FONT_TICK)
     for spine in ax.spines.values():
         spine.set_color("#333333")
     return xs
@@ -467,15 +471,16 @@ def generate_figure(
     _ = summary_rows
 
     n_pairs = max(len(pair_order), 8)
-    fig = plt.figure(figsize=(4.2 * ncols + 1.6, 0.28 * n_pairs * 4 + 3.6))
+    # Compact canvas with large fonts, so the figure fills a page at readable size.
+    fig = plt.figure(figsize=(2.15 * ncols + 2.0, 0.17 * n_pairs * 4 + 2.6))
     gs = fig.add_gridspec(
         4, ncols,
-        hspace=0.40,
-        wspace=0.22,
-        left=0.18,
-        right=0.90,
-        top=0.95,
-        bottom=0.08,
+        hspace=0.25,
+        wspace=0.12,
+        left=0.25,
+        right=0.93,
+        top=0.955,
+        bottom=0.10,
     )
     axes = np.empty((len(metrics), ncols), dtype=object)
     for row_idx in range(len(metrics)):
@@ -504,8 +509,7 @@ def generate_figure(
             )
             collected.extend(xs)
             if row_idx == 0:
-                ax.set_title(setting.label, fontweight="bold", fontsize=13, pad=8)
-            ax.set_xlabel(XLABELS[metric.key], fontsize=11)
+                ax.set_title(setting.label, fontweight="bold", fontsize=FONT_TITLE, pad=8)
         if collected:
             hi = float(np.max(collected)) * 1.08
             if hi <= 0.0:
@@ -526,17 +530,17 @@ def generate_figure(
         bbox = ax.get_position()
         ax.set_position([bbox.x0, bbox.y0 - block_gap / 2, bbox.width, bbox.height])
 
+    # Index names on the right of each row, as in the historical-future bias figures.
     for row_idx, metric in enumerate(metrics):
-        ax_right = axes[row_idx, -1]
-        bbox = ax_right.get_position()
+        bbox = axes[row_idx, -1].get_position()
         fig.text(
-            min(0.985, bbox.x1 + 0.02),
+            bbox.x1 + 0.015,
             bbox.y0 + 0.5 * bbox.height,
             ROW_LABELS.get(metric.key, metric.title),
             rotation=270,
             va="center",
             ha="left",
-            fontsize=13,
+            fontsize=FONT_TITLE,
             fontweight="bold",
         )
 
@@ -548,13 +552,13 @@ def generate_figure(
         bot = axes[row_indices[1], 0].get_position()
         y_mid = 0.5 * (top.y1 + bot.y0)
         fig.text(
-            0.015,
+            0.012,
             y_mid,
             VAR_GUTTER[var_key],
             rotation=90,
             va="center",
             ha="center",
-            fontsize=13,
+            fontsize=FONT_TITLE,
             fontweight="bold",
         )
 
@@ -577,10 +581,10 @@ def generate_figure(
     fig.legend(
         handles=legend_handles,
         loc="lower center",
-        ncol=len(legend_handles),
+        ncol=3,
         frameon=False,
-        fontsize=9,
-        bbox_to_anchor=(0.5, 0.005),
+        fontsize=FONT_LABEL,
+        bbox_to_anchor=(0.55, 0.0),
     )
 
     output_dir.mkdir(parents=True, exist_ok=True)

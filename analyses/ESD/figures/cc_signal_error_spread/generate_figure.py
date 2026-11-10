@@ -683,6 +683,21 @@ def _domain_rank_fractions(
     return counts / total, m
 
 
+FONT_TITLE = 12.0
+FONT_LABEL = 10.5
+FONT_TICK = 9.0
+NAME_WRAP = 15  # model names longer than this break once after a hyphen
+
+
+def _model_row_label(model: str) -> str:
+    """Horizontal row label; long names break once after a hyphen."""
+    name = model.replace("_", "-")
+    if len(name) <= NAME_WRAP or "-" not in name[1:NAME_WRAP + 1]:
+        return name
+    cut = name.rindex("-", 0, NAME_WRAP + 1) + 1
+    return f"{name[:cut]}\n{name[cut:]}"
+
+
 def plot_rank_hist_grid(
     rank_rows: list[dict],
     output_dir: Path,
@@ -700,9 +715,9 @@ def plot_rank_hist_grid(
     n_models = len(models)
     n_domains = len(domains)
     n_set = len(SETTINGS)
-    # One gridspec row per (domain, model); spacer rows between domains
-    # (taller so column titles on each block's first row have room).
-    spacer = 0.55
+    # One gridspec row per (domain, model); short spacer rows between domains
+    # hold the domain header.
+    spacer = 0.42
     height_ratios: list[float] = []
     row_map: list[tuple[str, str] | None] = []  # (domain, model) or None spacer
     for d_idx, domain in enumerate(domains):
@@ -714,44 +729,36 @@ def plot_rank_hist_grid(
             row_map.append((domain, model))
 
     n_rows = len(row_map)
-    fig_h = 1.55 * n_models * n_domains + 0.55 * max(n_domains - 1, 0) + 0.85
-    fig = plt.figure(figsize=(2.8 * n_set + 1.0, fig_h))
+    panel_h = 0.72
+    fig_h = panel_h * n_models * n_domains + spacer * panel_h * max(n_domains - 1, 0) + 2.0
+    fig = plt.figure(figsize=(1.55 * n_set + 1.55, fig_h))
     gs = fig.add_gridspec(
         n_rows, n_set,
         height_ratios=height_ratios,
-        hspace=0.30,
-        wspace=0.22,
+        hspace=0.18,
+        wspace=0.10,
+        left=0.21, right=0.99, top=1.0 - 0.55 / fig_h, bottom=1.25 / fig_h,
     )
 
-    # Precompute panels: key (gs_row, col) -> (fracs, m, expected)
+    # Rank fractions per panel, and one y-limit per domain block.
     panels: dict[tuple[int, int], tuple[np.ndarray, int, float]] = {}
-    global_ymax = 0.0
+    ymax_by_domain: dict[str, float] = {d: 0.0 for d in domains}
     for gs_row, key in enumerate(row_map):
         if key is None:
             continue
         domain, model = key
         for col_idx, setting in enumerate(SETTINGS):
             fracs, m = _domain_rank_fractions(
-                rank_rows,
-                model=model,
-                variable=variable,
-                setting=setting.key,
-                domain=domain,
+                rank_rows, model=model, variable=variable,
+                setting=setting.key, domain=domain,
             )
             if m == 0 or fracs.size == 0:
                 continue
             expected = 1.0 / (m + 1)
             panels[(gs_row, col_idx)] = (fracs, m, expected)
-            global_ymax = max(global_ymax, float(np.max(fracs)))
-    if global_ymax <= 0.0:
-        global_ymax = 1.0
-    else:
-        # Pad above the tallest bar; keep the uniform line comfortably in view.
-        expected_max = max(
-            (expected for _, _, expected in panels.values()),
-            default=0.0,
-        )
-        global_ymax = max(global_ymax * 1.12, expected_max * 1.5)
+            ymax_by_domain[domain] = max(
+                ymax_by_domain[domain], float(np.max(fracs)), 1.5 * expected,
+            )
 
     axes: dict[tuple[int, int], object] = {}
     last_data_row = max(i for i, k in enumerate(row_map) if k is not None)
@@ -760,6 +767,7 @@ def plot_rank_hist_grid(
         if key is None:
             continue
         domain, model = key
+        ymax = 1.12 * ymax_by_domain[domain] if ymax_by_domain[domain] > 0 else 1.0
         for col_idx, setting in enumerate(SETTINGS):
             ax = fig.add_subplot(gs[gs_row, col_idx])
             axes[(gs_row, col_idx)] = ax
@@ -768,56 +776,57 @@ def plot_rank_hist_grid(
                 ax.set_axis_off()
                 ax.text(
                     0.5, 0.5, "n/a", ha="center", va="center",
-                    transform=ax.transAxes, fontsize=10,
+                    transform=ax.transAxes, fontsize=FONT_LABEL,
                 )
+                continue
+            fracs, m, expected = panel
+            x = np.arange(m + 1) / m
+            ax.bar(
+                x, fracs, width=0.8 / m, color=setting.color,
+                edgecolor="white", linewidth=0.3, align="center",
+            )
+            ax.axhline(expected, color="#333333", linewidth=1.0, linestyle="--", zorder=3)
+            ax.set_xlim(-0.08, 1.08)
+            ax.set_ylim(0.0, ymax)
+            ax.yaxis.set_major_locator(plt.MaxNLocator(3))
+            ax.tick_params(labelsize=FONT_TICK, length=2, pad=1.5)
+            if col_idx > 0:
+                ax.set_yticklabels([])
             else:
-                fracs, m, expected = panel
-                x = np.arange(m + 1) / m
-                width = 0.8 / m
-                ax.bar(
-                    x, fracs, width=width, color=setting.color,
-                    edgecolor="white", linewidth=0.3, align="center",
+                ax.set_ylabel(
+                    _model_row_label(model), rotation=0, ha="right", va="center",
+                    fontsize=FONT_LABEL, labelpad=6,
                 )
-                ax.axhline(
-                    expected, color="#333333", linewidth=0.9,
-                    linestyle="--", zorder=3,
-                )
-                ax.set_xlim(-0.05, 1.05)
-                ax.set_ylim(0.0, global_ymax)
-            # Column names on the first row of every domain block.
-            if gs_row == 0 or row_map[gs_row - 1] is None:
-                ax.set_title(setting.label, fontweight="bold", fontsize=12)
-            if col_idx == 0:
-                ax.set_ylabel(model, fontsize=10)
-            ax.tick_params(labelsize=9)
+            if gs_row == 0:
+                ax.set_title(setting.label, fontweight="bold", fontsize=FONT_TITLE, pad=6)
             if gs_row < last_data_row:
+                ax.set_xticks([0.0, 0.5, 1.0])
                 ax.set_xticklabels([])
             else:
-                ax.set_xlabel("Normalized rank", fontsize=10)
+                ax.set_xticks([0.0, 0.5, 1.0])
+                ax.set_xlabel("Normalised rank", fontsize=FONT_LABEL)
             ax.grid(axis="y", color="#eeeeee", linewidth=0.5)
             ax.set_axisbelow(True)
+            for spine in ("top", "right"):
+                ax.spines[spine].set_visible(False)
 
-    fig.subplots_adjust(left=0.12, right=0.98, top=0.94, bottom=0.07)
-
-    # Domain labels to the left of each block (span the model rows).
+    # Domain names, rotated, left of the widest model-name label of each block.
+    fig.canvas.draw()
+    renderer = fig.canvas.get_renderer()
+    label_x0 = min(
+        ax.yaxis.label.get_window_extent(renderer).x0
+        for (row, col), ax in axes.items() if col == 0
+    )
+    domain_x = fig.transFigure.inverted().transform((label_x0, 0.0))[0] - 0.035
     for domain in domains:
         block_rows = [i for i, k in enumerate(row_map) if k is not None and k[0] == domain]
         if not block_rows:
             continue
-        top_ax = axes[(block_rows[0], 0)]
-        bot_ax = axes[(block_rows[-1], 0)]
-        top = top_ax.get_position()
-        bot = bot_ax.get_position()
-        y_mid = 0.5 * (top.y1 + bot.y0)
+        top = axes[(block_rows[0], 0)].get_position()
+        bot = axes[(block_rows[-1], 0)].get_position()
         fig.text(
-            top.x0 - 0.055,
-            y_mid,
-            domain,
-            rotation=90,
-            va="center",
-            ha="center",
-            fontsize=15,
-            fontweight="bold",
+            domain_x, 0.5 * (top.y1 + bot.y0), domain, rotation=90,
+            va="center", ha="center", fontsize=FONT_TITLE + 2, fontweight="bold",
         )
 
     legend_handles = [
@@ -825,17 +834,17 @@ def plot_rank_hist_grid(
         for s in SETTINGS
     ] + [
         plt.Line2D(
-            [0], [0], color="#333333", linestyle="--", linewidth=0.9,
+            [0], [0], color="#333333", linestyle="--", linewidth=1.0,
             label="Uniform (calibrated)",
         ),
     ]
     fig.legend(
         handles=legend_handles,
-        loc="upper center",
-        ncol=min(5, len(legend_handles)),
+        loc="lower center",
+        ncol=3,
         frameon=False,
-        fontsize=12,
-        bbox_to_anchor=(0.5, 0.045),
+        fontsize=FONT_LABEL,
+        bbox_to_anchor=(0.6, 0.0),
         columnspacing=1.2,
         handletextpad=0.4,
     )

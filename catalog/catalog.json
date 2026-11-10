@@ -409,6 +409,56 @@
         "uses_orography": "true",
         "probabilistic": "false"
       }
+    },
+    {
+      "name": "ViT-ASYM-Carlota",
+      "location": "/lustre/gmeteo/WORK/abadj/cordex-bench-eval/data/staging/ViT-ASYM-Carlota",
+      "created_at": "2026-02-11T09:12:35.975640+00:00",
+      "status": "staged",
+      "extra": {
+        "uses_orography": "false",
+        "probabilistic": "false"
+      }
+    },
+    {
+      "name": "ViT-CRPS-Carlota",
+      "location": "/lustre/gmeteo/WORK/abadj/cordex-bench-eval/data/staging/ViT-CRPS-Carlota",
+      "created_at": "2026-02-11T09:12:35.975640+00:00",
+      "status": "staged",
+      "extra": {
+        "uses_orography": "false",
+        "probabilistic": "true"
+      }
+    },
+    {
+      "name": "ViT-CRPS-mean-Carlota",
+      "location": "/lustre/gmeteo/WORK/abadj/cordex-bench-eval/data/staging/ViT-CRPS-mean-Carlota",
+      "created_at": "2026-02-11T09:12:35.975640+00:00",
+      "status": "staged",
+      "extra": {
+        "uses_orography": "false",
+        "probabilistic": "false"
+      }
+    },
+    {
+      "name": "ULL_SD35",
+      "location": "/lustre/gmeteo/WORK/abadj/cordex-bench-eval/data/staging/ULL_SD35",
+      "created_at": "2026-02-11T09:12:35.975640+00:00",
+      "status": "staged",
+      "extra": {
+        "uses_orography": "false",
+        "probabilistic": "true"
+      }
+    },
+    {
+      "name": "ULL_SDXL",
+      "location": "/lustre/gmeteo/WORK/abadj/cordex-bench-eval/data/staging/ULL_SDXL",
+      "created_at": "2026-02-11T09:12:35.975640+00:00",
+      "status": "staged",
+      "extra": {
+        "uses_orography": "false",
+        "probabilistic": "true"
+      }
     }
   ]
 }
